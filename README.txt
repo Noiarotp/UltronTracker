@@ -1,0 +1,90 @@
+ULTRON TRACKER 2.2.0 — ROAD TO ETERNITY
+=====================================
+Portable native Windows desktop application, Windows 10/11 64-bit Intel/AMD.
+For the initial 2.1.0 upgrade, close the old tracker, extract the ZIP into a
+writable folder and run UltronTracker.exe. Keep only one tracker running.
+After this initial upgrade, use the Updates tab instead of replacing files.
+
+YOUR EXISTING DATA
+The app uses the same %APPDATA%\UltronTracker\matches.json as version 1.
+Existing match history is retained; a fresh installation starts empty.
+Your in-game name is saved locally via the Dashboard. Back up the JSON before upgrading. Version 2 adds optional
+fields to the existing format; avoid editing the same save using version 1.
+No telemetry, game login or game memory reading. Network requests occur only
+when the tracker checks for updates on startup or you explicitly check or download an update.
+
+UPDATES (NEW IN 2.1.0)
+In the Updates tab, select Install release ZIP and choose a newer release ZIP.
+It must contain release.json and UltronTracker.exe; do not extract it. The app
+checks the version, executable SHA-256 and 64-bit Windows executable format.
+After confirmation it backs up matches.json to %APPDATA%\UltronTracker\backups,
+waits for the old tracker to exit, saves the previous EXE to UltronTracker-backups
+next to the application, installs the new EXE and restarts. If the install or
+process creation fails, it attempts to restore the old EXE. A crash after a
+successful process launch is not automatically detected. To restore manually,
+close the tracker and copy the previous EXE back to the app folder with the
+original executable name. The existing matches.json is not replaced by updates.
+A small .ultron-update-* directory containing the helper may remain after use;
+it can be deleted after all tracker and helper processes have exited.
+The default GitHub feed checks automatically at startup. You can also enter a trusted HTTPS feed manifest URL and click Check for updates.
+The feed JSON contains product (UltronTracker), version (e.g. 2.2.0), url (HTTPS
+release ZIP URL) and sha256 (SHA-256 of the ZIP, not the executable). The ZIP
+contains its own release.json with the executable SHA-256. The default release server is GitHub. Offline ZIP installation remains available.
+No code signatures or verified publisher identity. Hashes
+check integrity only. Only install releases from a source you trust.
+To package a future release, update appVersion, build the executable and run
+python package_release.py VERSION UltronTracker.exe release.zip. An optional
+--url HTTPS_URL creates a matching online feed manifest for hosting.
+
+SCREENSHOT IMPORT (FROM 2.0)
+1. Take a PNG or JPG screenshot of the English end-of-match scoreboard, keeping
+   the full table and column headings visible. BMP and WebP may also work
+   if supported by the installed Windows image codecs.
+2. Click Import screenshot and choose your file. The app looks for your
+   in-game name (set on the Dashboard), and uses Windows' built-in English OCR.
+3. Confirm Win or Loss, then REVIEW every value and the MVP/SVP award before
+   saving. If the importer cannot recognise a particular number, that field
+   is blank and must be filled in manually. The date defaults to today.
+4. Optionally record map, team-up, support count, replay code, rank point
+   change, duration and notes. These cannot reliably be read from the supplied
+   scoreboards. Click Save match.
+The importer rejects identical previously imported image files and warns about
+identical scoreboard statistics . Cropped/resized
+copies are not guaranteed to be detected. A full player name and at least two
+recognised column headers are needed. If import fails, use Log match instead.
+English OCR must be installed; Windows Settings > Time & language > Language &
+region > English language options. The importer invokes Windows PowerShell to
+access the Windows Runtime OCR API locally; the command is embedded in the
+executable and is also provided as ocr.ps1 in the source. No execution-policy
+bypass is used. Some managed Windows devices may block PowerShell or OCR.
+An import can take up to 35 seconds. Very large screenshots may need cropping
+around the full scoreboard to fit the Windows OCR dimension limit.
+
+ANALYTICS / COACH (FROM 2.0)
+Rolling 20-match win rate, final hits / eliminations (not an aim metric), rank
+point changes, wins vs losses (deaths, final hits, accuracy), coaching prompts
+based on your recorded results, recent accuracy trend and losing streak,
+and win rates by team-up, number of Strategists, and map. Small samples are
+not reliable benchmarks. Replay codes are stored for manual review; video
+analysis and high-rank online benchmarking are not included. Ally/enemy hero
+names can be written in notes; automated hero recognition and detailed hero
+synergy statistics are not included. No automatic match syncing or folder
+watching. The application uses the locally configured player name.
+
+HISTORY / EXPORT
+Select a match to view, edit or delete it. CSV export includes the new fields.
+Open data folder to back up your JSON. Use one app instance at a time.
+
+BUILD AND TEST STATUS
+Written in Go using native Win32 controls and GDI. Source is included separately.
+Build on Windows with Go 1.23 or newer:
+  go test ./...
+  go build -trimpath -ldflags="-H=windowsgui -s -w" -o UltronTracker.exe .
+The data, export, OCR parsing, coaching, update version comparison, package
+validation, backup and rollback unit tests passed on Linux. The real release
+ZIP passed package validation against the previous version. The Windows EXE
+cross-compiled successfully. Windows GUI, actual Windows OCR and the full
+Windows self-update/restart sequence were NOT run in this build environment. Recognition may need tuning
+on your PC. The executable is unsigned; a Windows SmartScreen or Defender
+warning is possible. Do not disable security protections; inspect the warning
+and source and scan the executable before running it.

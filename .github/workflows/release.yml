@@ -50,6 +50,7 @@ jobs:
           zip="UltronTracker-v${version}-Windows.zip"
           python3 package_release.py "$version" UltronTracker.exe "$zip" --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${version}/$zip"
           mv "${zip%.zip}.feed.json" update.json
+          ULTRON_TEST_RELEASE="$zip" go test -count=1 ./...
       - name: Publish versioned release
         if: steps.source.outputs.ready == 'true'
         env:
@@ -62,4 +63,4 @@ jobs:
             echo "Version $VERSION already published; increase appVersion for a new release."
             exit 0
           fi
-          gh release create "v$VERSION" "UltronTracker-v$VERSION-Windows.zip" update.json --target "$GITHUB_SHA" --title "Ultron Tracker $VERSION" --generate-notes --verify-tag=false
+          gh release create "v$VERSION" "UltronTracker-v$VERSION-Windows.zip" update.json --target "$GITHUB_SHA" --title "Ultron Tracker $VERSION" --generate-notes

@@ -1,0 +1,6 @@
+*.exe
+*.zip
+*.feed.json
+update.json
+matches.json
+update-feed.txt
