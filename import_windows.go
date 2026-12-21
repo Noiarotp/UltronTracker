@@ -56,8 +56,20 @@ func pickImage() string {
 }
 func screenshot(path, player string) (Match, error) {
 	base := fresh()
+	known := map[string]bool{}
+	for _, g := range state.Games {
+		known[g.ImageHash] = true
+	}
+	return screenshotWith(path, player, base, known)
+}
+func screenshotWith(path, player string, base Match, known map[string]bool) (Match, error) {
 	base.ImportSource = filepath.Base(path)
-	b, e := os.ReadFile(path)
+	f, e := os.Open(path)
+	if e != nil {
+		return base, e
+	}
+	defer f.Close()
+	b, e := limited(f, 40*1024*1024)
 	if e != nil {
 		return base, e
 	}
@@ -65,10 +77,8 @@ func screenshot(path, player string) (Match, error) {
 		return base, fmt.Errorf("Image exceeds 40 MB")
 	}
 	base.ImageHash = fmt.Sprintf("%x", sha256.Sum256(b))
-	for _, g := range state.Games {
-		if g.ImageHash == base.ImageHash {
-			return base, fmt.Errorf("This exact screenshot was already imported")
-		}
+	if known[base.ImageHash] {
+		return base, fmt.Errorf("This exact screenshot was already imported")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 	defer cancel()

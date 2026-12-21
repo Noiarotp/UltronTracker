@@ -1,4 +1,4 @@
-ULTRON TRACKER 2.2.0 — ROAD TO ETERNITY
+ULTRON TRACKER 2.3.0 — ROAD TO ETERNITY
 =====================================
 Portable native Windows desktop application, Windows 10/11 64-bit Intel/AMD.
 For the initial 2.1.0 upgrade, close the old tracker, extract the ZIP into a
@@ -68,8 +68,7 @@ and win rates by team-up, number of Strategists, and map. Small samples are
 not reliable benchmarks. Replay codes are stored for manual review; video
 analysis and high-rank online benchmarking are not included. Ally/enemy hero
 names can be written in notes; automated hero recognition and detailed hero
-synergy statistics are not included. No automatic match syncing or folder
-watching. The application uses the locally configured player name.
+synergy statistics are not included. No automatic online match syncing. The application uses the locally configured player name.
 
 HISTORY / EXPORT
 Select a match to view, edit or delete it. CSV export includes the new fields.
@@ -88,3 +87,22 @@ Windows self-update/restart sequence were NOT run in this build environment. Rec
 on your PC. The executable is unsigned; a Windows SmartScreen or Defender
 warning is possible. Do not disable security protections; inspect the warning
 and source and scan the executable before running it.
+
+INTELLIGENT TRACKING (2.3.0)
+Open Insights to configure a screenshot folder (absolute path, non-recursive).
+Only new/changed images while running are scanned; initial files are ignored.
+Two stable polls are required; OCR runs in the background. Up to 10 pending
+scoreboards are queued in memory. Review next, confirm result and check all
+fields before saving. Unsaved pending entries are lost on exit/reset. Failed
+OCR can be retried using manual Import screenshot. No game memory access.
+Record comma-separated ally/enemy hero names manually in the match form; OCR
+does not identify heroes. Hero win-rate associations are descriptive, not causal.
+Record match duration for personal rating: equal-weight percentile of deaths
+(inverted), final hits, damage and healing per 10 minutes and accuracy against
+up to 50 prior logged matches (minimum 8 timed). Win/loss is not used.
+Enter current division points (0–99) in Insights. Projections assume 100 points
+per division, use recent logged point changes, and omit non-positive climb
+projections. Points advance only when the same division and arithmetic agree;
+otherwise enter them again. Session grouping uses logged date/time, not game
+server times. A 60-minute gap splits sessions when both timestamps exist.
+Next-five-match goals are suggestions that refresh with new matches.

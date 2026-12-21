@@ -49,7 +49,7 @@ func testZip(t *testing.T, m releaseManifest, exe []byte, extra string) []byte {
 }
 func TestPackageRejection(t *testing.T) {
 	exe := []byte("not an executable")
-	m := releaseManifest{Product: "UltronTracker", Version: "2.3.0", SHA256: digest(exe)}
+	m := releaseManifest{Product: "UltronTracker", Version: "99.0.0", SHA256: digest(exe)}
 	for _, c := range []struct {
 		name, expected, extra string
 		m                     releaseManifest
