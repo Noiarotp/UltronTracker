@@ -36,14 +36,17 @@ type Match struct {
 	Allies       string  `json:"allies,omitempty"`
 	Enemies      string  `json:"enemies,omitempty"`
 	LoggedAt     string  `json:"logged_at,omitempty"`
+	ReviewFocus  string  `json:"review_focus,omitempty"`
+	ReviewAction string  `json:"review_action,omitempty"`
 }
 type State struct {
-	Version      int     `json:"version"`
-	Rank         string  `json:"rank"`
-	Games        []Match `json:"matches"`
-	Player       string  `json:"player,omitempty"`
-	WatchFolder  string  `json:"watch_folder,omitempty"`
-	RankProgress string  `json:"rank_progress,omitempty"`
+	Version      int        `json:"version"`
+	Rank         string     `json:"rank"`
+	Games        []Match    `json:"matches"`
+	Player       string     `json:"player,omitempty"`
+	WatchFolder  string     `json:"watch_folder,omitempty"`
+	RankProgress string     `json:"rank_progress,omitempty"`
+	Challenge    *Challenge `json:"challenge,omitempty"`
 }
 
 var ranks = []string{"Bronze III", "Bronze II", "Bronze I", "Silver III", "Silver II", "Silver I", "Gold (division unknown)", "Gold III", "Gold II", "Gold I", "Platinum III", "Platinum II", "Platinum I", "Diamond III", "Diamond II", "Diamond I", "Grandmaster III", "Grandmaster II", "Grandmaster I", "Celestial III", "Celestial II", "Celestial I", "Eternity", "One Above All"}
@@ -208,7 +211,7 @@ func exportCSV(path string, gs []Match) error {
 		return e
 	}
 	w := csv.NewWriter(f)
-	e = w.Write([]string{"Date", "Result", "Rank", "Eliminations", "Deaths", "Assists", "Final hits", "Damage", "Healing", "Blocked", "Accuracy %", "Minutes", "Award", "Notes", "Map", "Team-up", "Composition", "Replay", "Rank points change", "Screenshot", "Allies", "Enemies", "Logged at"})
+	e = w.Write([]string{"Date", "Result", "Rank", "Eliminations", "Deaths", "Assists", "Final hits", "Damage", "Healing", "Blocked", "Accuracy %", "Minutes", "Award", "Notes", "Map", "Team-up", "Composition", "Replay", "Rank points change", "Screenshot", "Allies", "Enemies", "Logged at", "Review focus", "Review action"})
 	if e == nil {
 		for _, g := range gs {
 			r := "Loss"
@@ -219,7 +222,7 @@ func exportCSV(path string, gs []Match) error {
 			if strings.HasPrefix(notes, "=") || strings.HasPrefix(notes, "+") || strings.HasPrefix(notes, "-") || strings.HasPrefix(notes, "@") || strings.HasPrefix(notes, "\t") || strings.HasPrefix(notes, "\r") {
 				notes = "'" + notes
 			}
-			e = w.Write([]string{g.Date, r, g.Rank, strconv.Itoa(g.K), strconv.Itoa(g.D), strconv.Itoa(g.A), strconv.Itoa(g.Final), strconv.Itoa(g.Damage), strconv.Itoa(g.Healing), strconv.Itoa(g.Blocked), strconv.Itoa(g.Accuracy), fmt.Sprint(g.Minutes), g.Award, notes, safeCSV(g.Map), safeCSV(g.Teamup), safeCSV(g.Composition), safeCSV(g.Replay), g.Points, safeCSV(g.ImportSource), safeCSV(g.Allies), safeCSV(g.Enemies), g.LoggedAt})
+			e = w.Write([]string{g.Date, r, g.Rank, strconv.Itoa(g.K), strconv.Itoa(g.D), strconv.Itoa(g.A), strconv.Itoa(g.Final), strconv.Itoa(g.Damage), strconv.Itoa(g.Healing), strconv.Itoa(g.Blocked), strconv.Itoa(g.Accuracy), fmt.Sprint(g.Minutes), g.Award, notes, safeCSV(g.Map), safeCSV(g.Teamup), safeCSV(g.Composition), safeCSV(g.Replay), g.Points, safeCSV(g.ImportSource), safeCSV(g.Allies), safeCSV(g.Enemies), g.LoggedAt, safeCSV(g.ReviewFocus), safeCSV(g.ReviewAction)})
 			if e != nil {
 				break
 			}

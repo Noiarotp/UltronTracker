@@ -289,7 +289,8 @@ func rebuild() {
 	button(idLog, "Log match")
 	button(idHistory, "History / export")
 	button(idImport, "Import screenshot")
-	button(idCoach, "Analytics / coach")
+	button(idCoach, "Analytics")
+	button(idTraining, "Ultron coach")
 	button(idUpdates, "Updates")
 	button(idInsights, "Insights")
 	switch tab {
@@ -354,6 +355,8 @@ func rebuild() {
 		button(idDelete, "Delete match")
 		button(idExport, "Export CSV")
 		button(idFolder, "Open data folder")
+	case 6:
+		trainingControls()
 	case 5:
 		insightsControls()
 	case 4:
@@ -370,9 +373,10 @@ func layout() {
 	place(idLog, 162, 83, 130, 31)
 	place(idHistory, 300, 83, 145, 31)
 	place(idImport, 453, 83, 150, 31)
-	place(idCoach, 611, 83, 150, 31)
-	place(idUpdates, 769, 83, 100, 31)
-	place(idInsights, 877, 83, 100, 31)
+	place(idCoach, 611, 83, 88, 31)
+	place(idTraining, 707, 83, 115, 31)
+	place(idInsights, 830, 83, 72, 31)
+	place(idUpdates, 910, 83, 72, 31)
 	switch tab {
 	case 0:
 		place(idRank, width-345, 28, 205, 250)
@@ -411,6 +415,8 @@ func layout() {
 		place(idDelete, 152, y, 120, 32)
 		place(idExport, width-268, y, 120, 32)
 		place(idFolder, width-140, y, 116, 32)
+	case 6:
+		trainingLayout()
 	case 5:
 		insightsLayout()
 	case 4:
@@ -448,20 +454,24 @@ func paint(dc uintptr) {
 		x = 611
 	}
 	if tab == 4 {
-		x = 769
+		x = 910
 	}
 	if tab == 5 {
-		x = 877
+		x = 830
 	}
 	w := 130
 	if tab == 2 {
 		w = 145
 	}
 	if tab == 3 {
-		w = 150
+		w = 88
 	}
 	if tab >= 4 {
-		w = 100
+		w = 72
+	}
+	if tab == 6 {
+		x = 707
+		w = 115
 	}
 	rect(dc, x, 116, w, 3, cyan)
 	switch tab {
@@ -475,6 +485,8 @@ func paint(dc uintptr) {
 		analyticsPaint(dc)
 	case 4:
 		updatePaint(dc)
+	case 6:
+		trainingPaint(dc)
 	case 5:
 		insightsPaint(dc)
 	}
@@ -705,6 +717,8 @@ func saveMatch() {
 	s := state
 	s.Games = append([]Match{}, s.Games...)
 	if editing >= 0 {
+		g.ReviewFocus = draft.ReviewFocus
+		g.ReviewAction = draft.ReviewAction
 		s.Games[editing] = g
 	} else {
 		s.Games = append(s.Games, g)
@@ -717,6 +731,13 @@ func saveMatch() {
 }
 func onCommand(id, notification int) {
 	switch id {
+	case idTraining:
+		if tab == 1 && !ask("Discard unsaved match?") {
+			return
+		}
+		openTab(6)
+	case idChallengeStart, idChallengeClear, idReviewSelect, idReviewSave:
+		trainingCommand(id, notification)
 	case idInsights:
 		if tab == 1 && !ask("Discard unsaved match?") {
 			return

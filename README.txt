@@ -1,4 +1,4 @@
-ULTRON TRACKER 2.3.0 — ROAD TO ETERNITY
+ULTRON TRACKER 2.4.0 — ROAD TO ETERNITY
 =====================================
 Portable native Windows desktop application, Windows 10/11 64-bit Intel/AMD.
 For the initial 2.1.0 upgrade, close the old tracker, extract the ZIP into a
@@ -106,3 +106,21 @@ projections. Points advance only when the same division and arithmetic agree;
 otherwise enter them again. Session grouping uses logged date/time, not game
 server times. A 60-minute gap splits sessions when both timestamps exist.
 Next-five-match goals are suggestions that refresh with new matches.
+
+ULTRON COACH (2.4.0)
+Open the Ultron coach tab. Choose Survival, Finishing, Drone coverage or Aim.
+A fixed five-match block uses up to 15 prior matches at the current logged rank
+(at least five eligible). The goal is 10% fewer deaths, 10% more final hits or
+healing per 10 minutes, or two percentage points more accuracy (capped at 100).
+Zero or capped baselines may be maintenance targets. Rate metrics require
+duration. Each newly logged match counts toward the block; missing durations
+prevent a completed verdict until corrected. Editing/deleting baseline match
+data invalidates the block; review notes do not. Changing rank is flagged.
+Review any of the latest 30 matches, compare to prior same-rank metrics, and
+save a manually observed review category and next-match action. Review tags
+and actions persist locally and are exported with the match CSV. Suggested
+focus is based on same-rank win/loss associations, with at least three eligible
+wins and losses, not a diagnosis. Healing is only a proxy for drone coverage.
+No automated replay viewing, drone uptime, aim telemetry or causal analysis.
+Matches are assumed to be Ultron games; the app does not identify the hero.
+Only one challenge is retained. Review and export before replacing it.
