@@ -1,0 +1,65 @@
+name: Build and publish Ultron Tracker
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**.go'
+      - '**.ps1'
+      - 'go.mod'
+      - 'package_release.py'
+      - 'README.txt'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ultron-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'Noiarotp/UltronTracker'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check source is present
+        id: source
+        shell: bash
+        run: |
+          if [[ -f go.mod && -f updater.go && -f package_release.py ]]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Source not uploaded yet'
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-go@v5
+        if: steps.source.outputs.ready == 'true'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test and package
+        if: steps.source.outputs.ready == 'true'
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^const appVersion = "\([0-9.]*\)"$/\1/p' updater.go)
+          [[ "$version" =~ ^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          go test ./...
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-H=windowsgui -s -w" -o UltronTracker.exe .
+          zip="UltronTracker-v${version}-Windows.zip"
+          python3 package_release.py "$version" UltronTracker.exe "$zip" --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${version}/$zip"
+          mv "${zip%.zip}.feed.json" update.json
+      - name: Publish versioned release
+        if: steps.source.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Version $VERSION already published; increase appVersion for a new release."
+            exit 0
+          fi
+          gh release create "v$VERSION" "UltronTracker-v$VERSION-Windows.zip" update.json --target "$GITHUB_SHA" --title "Ultron Tracker $VERSION" --generate-notes --verify-tag=false
