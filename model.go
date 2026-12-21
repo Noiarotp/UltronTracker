@@ -40,13 +40,14 @@ type Match struct {
 	ReviewAction string  `json:"review_action,omitempty"`
 }
 type State struct {
-	Version      int        `json:"version"`
-	Rank         string     `json:"rank"`
-	Games        []Match    `json:"matches"`
-	Player       string     `json:"player,omitempty"`
-	WatchFolder  string     `json:"watch_folder,omitempty"`
-	RankProgress string     `json:"rank_progress,omitempty"`
-	Challenge    *Challenge `json:"challenge,omitempty"`
+	Version      int           `json:"version"`
+	Rank         string        `json:"rank"`
+	Games        []Match       `json:"matches"`
+	Player       string        `json:"player,omitempty"`
+	WatchFolder  string        `json:"watch_folder,omitempty"`
+	RankProgress string        `json:"rank_progress,omitempty"`
+	Challenge    *Challenge    `json:"challenge,omitempty"`
+	Benchmark    *BenchmarkSet `json:"benchmark,omitempty"`
 }
 
 var ranks = []string{"Bronze III", "Bronze II", "Bronze I", "Silver III", "Silver II", "Silver I", "Gold (division unknown)", "Gold III", "Gold II", "Gold I", "Platinum III", "Platinum II", "Platinum I", "Diamond III", "Diamond II", "Diamond I", "Grandmaster III", "Grandmaster II", "Grandmaster I", "Celestial III", "Celestial II", "Celestial I", "Eternity", "One Above All"}

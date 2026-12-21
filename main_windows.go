@@ -293,6 +293,7 @@ func rebuild() {
 	button(idTraining, "Ultron coach")
 	button(idUpdates, "Updates")
 	button(idInsights, "Insights")
+	button(idBenchmark, "Benchmarks")
 	switch tab {
 	case 0:
 		combo(idRank, rankChoices, state.Rank)
@@ -355,6 +356,8 @@ func rebuild() {
 		button(idDelete, "Delete match")
 		button(idExport, "Export CSV")
 		button(idFolder, "Open data folder")
+	case 7:
+		benchmarkControls()
 	case 6:
 		trainingControls()
 	case 5:
@@ -368,15 +371,15 @@ func rebuild() {
 	layout()
 	redraw()
 }
+
+var navItems = []struct{ id, tab, x, w int }{
+	{idDash, 0, 24, 105}, {idLog, 1, 135, 94}, {idHistory, 2, 235, 128}, {idImport, -1, 369, 140}, {idCoach, 3, 515, 83}, {idTraining, 6, 604, 105}, {idInsights, 5, 715, 70}, {idBenchmark, 7, 791, 102}, {idUpdates, 4, 899, 76},
+}
+
 func layout() {
-	place(idDash, 24, 83, 130, 31)
-	place(idLog, 162, 83, 130, 31)
-	place(idHistory, 300, 83, 145, 31)
-	place(idImport, 453, 83, 150, 31)
-	place(idCoach, 611, 83, 88, 31)
-	place(idTraining, 707, 83, 115, 31)
-	place(idInsights, 830, 83, 72, 31)
-	place(idUpdates, 910, 83, 72, 31)
+	for _, n := range navItems {
+		place(n.id, n.x, 83, n.w, 31)
+	}
 	switch tab {
 	case 0:
 		place(idRank, width-345, 28, 205, 250)
@@ -415,6 +418,8 @@ func layout() {
 		place(idDelete, 152, y, 120, 32)
 		place(idExport, width-268, y, 120, 32)
 		place(idFolder, width-140, y, 116, 32)
+	case 7:
+		benchmarkLayout()
 	case 6:
 		trainingLayout()
 	case 5:
@@ -443,37 +448,12 @@ func paint(dc uintptr) {
 		label(dc, state.Rank, width-345, 26, 320, 35, "section", gold)
 	}
 	rule(dc, 24, 124, width-24, 124, line, 1)
-	x := 24
-	if tab == 1 {
-		x = 162
+	for _, n := range navItems {
+		if n.tab == tab {
+			rect(dc, n.x, 116, n.w, 3, cyan)
+			break
+		}
 	}
-	if tab == 2 {
-		x = 300
-	}
-	if tab == 3 {
-		x = 611
-	}
-	if tab == 4 {
-		x = 910
-	}
-	if tab == 5 {
-		x = 830
-	}
-	w := 130
-	if tab == 2 {
-		w = 145
-	}
-	if tab == 3 {
-		w = 88
-	}
-	if tab >= 4 {
-		w = 72
-	}
-	if tab == 6 {
-		x = 707
-		w = 115
-	}
-	rect(dc, x, 116, w, 3, cyan)
 	switch tab {
 	case 0:
 		dashboard(dc)
@@ -485,6 +465,8 @@ func paint(dc uintptr) {
 		analyticsPaint(dc)
 	case 4:
 		updatePaint(dc)
+	case 7:
+		benchmarkPaint(dc)
 	case 6:
 		trainingPaint(dc)
 	case 5:
@@ -731,6 +713,13 @@ func saveMatch() {
 }
 func onCommand(id, notification int) {
 	switch id {
+	case idBenchmark:
+		if tab == 1 && !ask("Discard unsaved match?") {
+			return
+		}
+		openTab(7)
+	case idBenchmarkImport, idBenchmarkReset, idBenchmarkTemplate, idBenchmarkCohort, idBenchmarkWindow:
+		benchmarkCommand(id, notification)
 	case idTraining:
 		if tab == 1 && !ask("Discard unsaved match?") {
 			return

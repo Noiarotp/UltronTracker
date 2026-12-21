@@ -1,4 +1,4 @@
-ULTRON TRACKER 2.4.0 — ROAD TO ETERNITY
+ULTRON TRACKER 2.5.0 — ROAD TO ETERNITY
 =====================================
 Portable native Windows desktop application, Windows 10/11 64-bit Intel/AMD.
 For the initial 2.1.0 upgrade, close the old tracker, extract the ZIP into a
@@ -124,3 +124,30 @@ wins and losses, not a diagnosis. Healing is only a proxy for drone coverage.
 No automated replay viewing, drone uptime, aim telemetry or causal analysis.
 Matches are assumed to be Ultron games; the app does not identify the hero.
 Only one challenge is retained. Review and export before replacing it.
+
+HIGH-RANK BENCHMARKS (2.5.0)
+Choose Benchmarks. The bundled reference is a dated Season 11.5 sample of
+13 Grandmaster-or-higher player aggregates from https://rivalstracker.com/heroes/ultron
+(retrieved 2026-12-21; visible leaderboard rows only; platform unconfirmed).
+The players' profile ranks may not describe every game in their sample.
+Each player is weighted equally for the median; not a population percentile.
+One Eternity player is included, not a representative Eternity average.
+Damage and healing are reported per minute, displayed per 10 minutes. Deaths
+per 10 minutes are estimates from rounded public play time and average deaths.
+Accuracy and final hits are absent in this snapshot; no targets are fabricated.
+Personal rates use total stats / total logged minutes * 10, excluding untimed
+matches. Select a personal window and check the displayed sample dates.
+Compare only similar game modes, hero usage, patches and platforms. Your logged
+match data is assumed to describe Ultron in competitive matches.
+Separate PC competitive rank win rates from the official Hero Hot List
+(2026-11-13 through 2026-12-08), rank breakdown via rivalsmaster.com/heroes/ultron,
+are historical context, not live metrics or the leaderboard median.
+Import reference CSV replaces only the local reference dataset. Use the exact
+header from Save CSV template. Each row is one unique reference player ID, a
+tracker rank (e.g. Grandmaster II), matches (>=10), wins (0 to matches),
+damage_per_min, healing_per_min, deaths_per_10, accuracy_pct, final_hits_per_10,
+season, platform (PC/Console/Unknown), as_of (YYYY-MM-DD), public HTTPS source.
+The five metric fields may be blank; use the same source, date, season and
+platform for all rows; up to 500 players. Restore built-in removes the override.
+No network request is made to reference sites. Snapshot refresh is manual via
+CSV or later software releases. All imported reference data stays local.
