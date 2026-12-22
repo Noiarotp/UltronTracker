@@ -622,7 +622,7 @@ func graph(dc uintptr, x, y, w, h int, title string, deaths bool) {
 func formPaint(dc uintptr) {
 	title := "Add a competitive match"
 	if imported {
-		title = "Review imported screenshot — confirm result, award and all numbers"
+		title = "Review imported match — confirm rank, result, award and all numbers"
 	}
 	if editing >= 0 {
 		title = fmt.Sprintf("Edit match %d", editing+1)
@@ -720,8 +720,24 @@ func saveMatch() {
 		g.ReviewAction = draft.ReviewAction
 		s.Games[editing] = g
 	} else {
+		if draft.RemoteID != "" && draft.ImportSource == "RivalsTracker review" {
+			if publicSeen(state, draft.RemoteUID, draft.RemoteID) {
+				msg("Already imported.")
+				return
+			}
+			if !ask("Confirm all stats, rank and award for this match? Missing fields must be checked against your scoreboard.") {
+				return
+			}
+			g.RemoteID = draft.RemoteID
+			g.RemoteUID = draft.RemoteUID
+			if _, e := backupData(dataFile); e != nil {
+				msg("Backup failed; no match saved.")
+				return
+			}
+			s.SyncSeen = append(append([]string(nil), s.SyncSeen...), g.RemoteUID+":"+g.RemoteID)
+		}
 		for _, old := range state.Games {
-			if old.RemoteID != "" && sameScore(old, g) {
+			if (old.RemoteID != "" || g.RemoteID != "") && sameScore(old, g) {
 				if !ask("This appears to match an API-synced game. Save another copy anyway?") {
 					return
 				}
@@ -733,6 +749,9 @@ func saveMatch() {
 		s.RankProgress = advanceProgress(state, g)
 	}
 	if change(s) {
+		if g.ImportSource == "RivalsTracker review" && len(publicQueue) > 0 && publicQueue[0].RemoteID == g.RemoteID {
+			publicQueue = publicQueue[1:]
+		}
 		openTab(0)
 	}
 }
@@ -743,7 +762,7 @@ func onCommand(id, notification int) {
 			return
 		}
 		openTab(8)
-	case idSyncSave, idSyncNow, idSyncToggle:
+	case idSyncSave, idSyncNow, idSyncToggle, idSyncReview:
 		syncCommand(id)
 	case idBenchmark:
 		if tab == 1 && !ask("Discard unsaved match?") {

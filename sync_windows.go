@@ -16,29 +16,33 @@ const (
 	idSyncToggle = 137
 	idSyncUID    = 235
 	idSyncKey    = 236
+	idSyncReview = 138
 	wmSyncResult = 0x8003
 )
 
 var syncKey string
 var syncBusy bool
 var syncNext time.Time
-var syncStatus = "Not configured. Enter your own player UID and provider API key."
+var syncStatus = "Enter your player UID. Leave the key blank for free history review."
+var publicQueue []Match
 var syncResults = make(chan syncResult, 1)
 
 type syncResult struct {
-	UID  string
-	Page syncPage
-	Err  error
+	UID      string
+	Page     syncPage
+	Err      error
+	Public   *publicReport
+	Fallback string
 }
 
 func initSync() {
 	key, e := readSyncKey(state.SyncUID)
 	syncKey = key
-	if state.SyncAuto && syncKey != "" && validUID(state.SyncUID) {
+	if state.SyncAuto && validUID(state.SyncUID) {
 		syncNext = nextSyncTime(state.SyncLastAttempt)
 		syncStatus = "Automatic sync enabled (hourly while open)."
 	} else if state.SyncAuto {
-		syncStatus = "Automatic sync paused: enter API key."
+		syncStatus = "Automatic sync paused: enter your UID."
 	}
 	if e != nil {
 		syncStatus = e.Error() + " Enter your API key again."
@@ -55,6 +59,7 @@ func syncControls() {
 		text = "Disable hourly sync"
 	}
 	button(idSyncToggle, text)
+	button(idSyncReview, fmt.Sprintf("Review free matches (%d)", len(publicQueue)))
 }
 func syncLayout() {
 	place(idSyncUID, 24, 192, 270, 29)
@@ -62,14 +67,15 @@ func syncLayout() {
 	place(idSyncSave, 24, 310, 150, 32)
 	place(idSyncNow, 184, 310, 130, 32)
 	place(idSyncToggle, 324, 310, 200, 32)
+	place(idSyncReview, 534, 310, 240, 32)
 }
 func syncPaint(dc uintptr) {
-	label(dc, "Account match sync / RivalsIsland", 24, 132, width-48, 28, "section", white)
+	label(dc, "Account match sync / free review or optional paid API", 24, 132, width-48, 28, "section", white)
 	label(dc, "Your Marvel Rivals numeric player UID", 24, 165, width-48, 23, "small", muted)
-	label(dc, "API key (masked; saved encrypted for your Windows user)", 24, 231, width-48, 23, "small", muted)
+	label(dc, "Optional RivalsIsland API key (leave blank for free mode)", 24, 231, width-48, 23, "small", muted)
 	txt(dc, syncStatus, 24, 363, width-48, 82, "body", cyan, 0x10)
-	txt(dc, "Provider: https://api.rivalsisland.com — sign in via Discord and generate an API key. Your own profile must be accessible. No game login or memory access. Requests consume provider credits: 100 per started 20 results, 10 for empty filtered results, plus possible search charges. Check provider pricing before enabling. Hourly sync is optional and stops on errors.", 24, 455, width-48, 100, "body", white, 0x10)
-	txt(dc, "Initial sync checks the latest 20 competitive matches; later requests use a time filter. Only complete single-hero Ultron games are saved. Skips draws, incomplete records, duplicate matches and dates older than your existing history. No blocked-damage data from API. Screenshot/manual logging still works. Keep the app open to sync.", 24, 568, width-48, 90, "small", muted, 0x10)
+	txt(dc, "Free mode: RivalsTracker public history (experimental, no key). Fetches up to five recent match details for review. Final hits, accuracy, award and rank need confirmation. If no key is saved, hourly sync retries free requests while open. Paid RivalsIsland requests remain opt-in; failed requests can fall back to free review.", 24, 455, width-48, 100, "body", white, 0x10)
+	txt(dc, "No game login or memory access. Free provider may be unavailable or stale; no refresh mutation. Screenshot/manual logging remain available. Never buy credits just to test this beta.", 24, 568, width-48, 90, "small", muted, 0x10)
 }
 func saveSyncSettings() bool {
 	if syncBusy {
@@ -110,8 +116,12 @@ func saveSyncSettings() bool {
 			return false
 		}
 	}
+	oldUID := state.SyncUID
 	if !change(s) {
 		return false
+	}
+	if oldUID != uid {
+		publicQueue = nil
 	}
 	syncKey = key
 	if state.SyncAuto {
@@ -122,6 +132,25 @@ func saveSyncSettings() bool {
 }
 func syncCommand(id int) {
 	switch id {
+	case idSyncReview:
+		if len(publicQueue) == 0 {
+			msg("No free matches are ready to review.")
+			return
+		}
+		g := publicQueue[0]
+		if publicSeen(state, g.RemoteUID, g.RemoteID) {
+			publicQueue = publicQueue[1:]
+			rebuild()
+			return
+		}
+		if !ask("Review this free-provider match? Confirm the rank, result, award and all fields. Fill in missing final hits and accuracy from the scoreboard.") {
+			return
+		}
+		editing = -1
+		imported = true
+		draft = g
+		tab = 1
+		rebuild()
 	case idSyncSave:
 		if saveSyncSettings() {
 			rebuild()
@@ -130,11 +159,11 @@ func syncCommand(id int) {
 		if !saveSyncSettings() {
 			return
 		}
-		if syncKey == "" || state.SyncUID == "" {
-			msg("Enter UID and API key first.")
+		if state.SyncUID == "" {
+			msg("Enter your UID first.")
 			return
 		}
-		if !ask("Request up to 20 competitive matches? This uses RivalsIsland API credits (typically 100, possible additional charges). Continue?") {
+		if syncKey != "" && !ask("Request up to 20 competitive matches from RivalsIsland? This uses API credits. If it fails, try free RivalsTracker review. Continue?") {
 			return
 		}
 		startSync()
@@ -155,11 +184,15 @@ func syncCommand(id int) {
 		if !saveSyncSettings() {
 			return
 		}
-		if state.SyncUID == "" || syncKey == "" {
-			msg("Enter UID and API key first.")
+		if state.SyncUID == "" {
+			msg("Enter your UID first.")
 			return
 		}
-		if !ask("Enable automatic requests every hour while the tracker is open? Each request consumes provider credits (typically 100, possible additional charges), even when no games are imported. Check your quota/billing. Disable at any time. Continue?") {
+		prompt := "Enable free public history review every hour while the tracker is open? Your UID is sent to RivalsTracker. No API credits. Continue?"
+		if syncKey != "" {
+			prompt = "Enable hourly paid RivalsIsland requests? Each can consume API credits. On failure try free RivalsTracker review, then pause paid syncing. Continue?"
+		}
+		if !ask(prompt) {
 			return
 		}
 		s := state
@@ -173,7 +206,7 @@ func syncCommand(id int) {
 	}
 }
 func startSync() {
-	if syncBusy || state.SyncUID == "" || syncKey == "" || tab == 1 {
+	if syncBusy || state.SyncUID == "" || tab == 1 {
 		return
 	}
 	s := state
@@ -183,13 +216,27 @@ func startSync() {
 		return
 	}
 	uid, key, h, cursor := state.SyncUID, syncKey, hwnd, state.SyncCursor
+	snapshot := state
 	syncBusy = true
 	syncNext = time.Now().Add(syncInterval)
 	syncStatus = "Fetching recent competitive matches..."
 	redraw()
 	go func() {
-		p, e := fetchSync(context.Background(), syncClient(), syncBase, uid, key, cursor)
-		syncResults <- syncResult{uid, p, e}
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		result := syncResult{UID: uid}
+		if key != "" {
+			result.Page, result.Err = fetchSync(ctx, syncClient(), syncBase, uid, key, cursor)
+		}
+		if key == "" || result.Err != nil {
+			if result.Err != nil {
+				result.Fallback = result.Err.Error()
+			}
+			r, e := fetchPublic(ctx, syncClient(), publicSyncBase, uid, snapshot)
+			result.Public = &r
+			result.Err = e
+		}
+		syncResults <- result
 		postMessage.Call(h, wmSyncResult, 0, 0)
 	}()
 }
@@ -210,6 +257,29 @@ func finishSync() {
 	case r := <-syncResults:
 		syncBusy = false
 		if r.UID != state.SyncUID {
+			return
+		}
+		if r.Public != nil {
+			if r.Fallback != "" {
+				s := state
+				s.SyncAuto = false
+				change(s)
+				syncNext = time.Time{}
+			}
+			if r.Err != nil {
+				syncStatus = r.Err.Error() + " Free mode will retry at the next hourly check if enabled."
+			} else {
+				publicQueue = r.Public.Candidates
+				syncStatus = publicSummary(*r.Public)
+			}
+			if r.Fallback != "" {
+				syncStatus = r.Fallback + " Paid sync paused. " + syncStatus
+			}
+			if tab == 8 {
+				rebuild()
+			} else {
+				redraw()
+			}
 			return
 		}
 		if r.Err != nil {

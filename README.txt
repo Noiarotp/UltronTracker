@@ -186,3 +186,19 @@ Ultron match, not every played match. Match history is backed up before adding.
 Tests use a synthetic fixture based on provider's documented match schema;
 actual API response with a valid key and native Windows UI have NOT been tested.
 If live schema differs, import safely rejects/ skips records instead of guessing.
+
+FREE MATCH REVIEW (2.6.1 EXPERIMENTAL)
+Leave the optional API key blank and enter your own numeric UID. Sync now
+queries previously documented RivalsTracker public read-only endpoints;
+up to 20 history rows and 5 newest match details per request. No paid credits,
+no automatic refresh of provider data. Hourly mode retries free requests on
+failure while open. Paid mode requires explicit consent; after an error it
+attempts free review and pauses paid polling. No free-to-paid fallback.
+Free results are in-memory review candidates, not automatic saved matches.
+Check rank, result and award, and fill missing accuracy and final hits from
+your scoreboard. No assumed conversions of ambiguous provider fields. Only
+single-hero competitive Ultron records with matching player UID are proposed.
+Manual/screenshot logging remains available. Public endpoint contract is
+unofficial; source: https://github.com/GS-Rionnag/rivals-api/blob/main/docs/RIVALSTRACKER_API.md
+Live responses could not be obtained from the development environment;
+this adapter is experimental and uses mocked tests. Windows UI untested.
