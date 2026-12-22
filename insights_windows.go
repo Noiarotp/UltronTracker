@@ -109,7 +109,7 @@ func insightsControls() {
 	button(idWatchDiscard, "Discard next")
 	edit(idRankProgress, state.RankProgress, false)
 	button(idProgressSave, "Save points")
-	control(idInsightsList, "LISTBOX", "", wsBorder|wsVScroll|0x100)
+	control(idInsightsList, "LISTBOX", "", wsBorder|wsVScroll|0x100|0x10|0x40)
 	for _, r := range insightRows(state) {
 		send.Call(controls[idInsightsList], lbAdd, 0, ptr(u(r)))
 	}
@@ -121,7 +121,7 @@ func insightsLayout() {
 	place(idWatchDiscard, width-144, 222, 120, 30)
 	place(idRankProgress, 248, 274, 70, 29)
 	place(idProgressSave, 328, 274, 110, 29)
-	place(idInsightsList, 24, 321, width-48, height-377)
+	place(idInsightsList, 24, 434, width-48, height-490)
 }
 func insightsPaint(dc uintptr) {
 	label(dc, "Intelligent tracking", 24, 132, width-48, 28, "section", white)
@@ -129,6 +129,7 @@ func insightsPaint(dc uintptr) {
 	txt(dc, fmt.Sprintf("%d awaiting review | %s", len(watchQueue), watchStatus), 24, 220, width-300, 48, "small", cyan, 0x10)
 	label(dc, "Current rank points (0-99 or blank)", 24, 274, 224, 29, "small", muted)
 	label(dc, "Enter current points manually; rank estimates assume 100 per division.", 450, 274, width-474, 29, "small", muted)
+	insightsVisual(dc)
 }
 func insightsCommand(id int) {
 	switch id {

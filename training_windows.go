@@ -58,7 +58,7 @@ func trainingControls() {
 	combo(idReviewFocus, reviewFocus, rf)
 	edit(idReviewAction, g.ReviewAction, false)
 	button(idReviewSave, "Save review")
-	control(idTrainingRows, "LISTBOX", "", wsBorder|wsVScroll|0x100)
+	control(idTrainingRows, "LISTBOX", "", wsBorder|wsVScroll|0x100|0x10|0x40)
 	rows := append([]string{"FIXED TRAINING CHALLENGE"}, challengeRows(state)...)
 	if f := recommendedFocus(state); f != "" {
 		rows = append(rows, "Suggested focus: "+f+" (same-rank win/loss association, not cause).")
@@ -84,13 +84,14 @@ func trainingLayout() {
 	place(idReviewFocus, 394, 246, 260, 240)
 	place(idReviewAction, 24, 308, width-180, 29)
 	place(idReviewSave, width-144, 308, 120, 29)
-	place(idTrainingRows, 24, 352, width-48, height-402)
+	place(idTrainingRows, 24, 455, width-48, height-505)
 }
 func trainingPaint(dc uintptr) {
 	label(dc, "Ultron coaching lab", 24, 132, width-48, 28, "section", white)
 	label(dc, "Choose a focus (fixed goal based on your recent same-rank matches)", 24, 157, width-48, 21, "small", muted)
 	label(dc, "Select a recent match and manually tag a replay observation", 24, 222, width-48, 21, "small", muted)
 	label(dc, "One action to practise next match (saved locally)", 24, 284, width-48, 21, "small", muted)
+	challengeVisual(dc)
 }
 func trainingCommand(id, notification int) {
 	switch id {

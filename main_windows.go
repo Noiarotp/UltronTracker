@@ -158,13 +158,13 @@ func u(s string) *uint16 {
 func ptr(p *uint16) uintptr   { return uintptr(unsafe.Pointer(p)) }
 func rgb(r, g, b int) uintptr { return uintptr(r | g<<8 | b<<16) }
 
-var bg = rgb(16, 21, 30)
-var panel = rgb(26, 34, 46)
-var panel2 = rgb(34, 44, 58)
-var line = rgb(49, 62, 79)
+var bg = rgb(15, 16, 21)
+var panel = rgb(27, 29, 37)
+var panel2 = rgb(39, 42, 53)
+var line = rgb(53, 56, 70)
 var white = rgb(235, 241, 249)
-var muted = rgb(157, 173, 194)
-var cyan = rgb(93, 210, 229)
+var muted = rgb(167, 174, 190)
+var cyan = rgb(241, 126, 137)
 var gold = rgb(246, 190, 102)
 var green = rgb(92, 215, 157)
 var red = rgb(244, 124, 129)
@@ -238,7 +238,7 @@ func control(id int, kind, s string, style uintptr) {
 	}
 	send.Call(h, wmSetFont, f, 1)
 }
-func button(id int, s string) { control(id, "BUTTON", s, 0) }
+func button(id int, s string) { control(id, "BUTTON", s, 0x0b) }
 func combo(id int, choices []string, current string) {
 	control(id, "COMBOBOX", "", 3|wsVScroll)
 	h := controls[id]
@@ -285,16 +285,14 @@ func rebuild() {
 		destroy.Call(h)
 	}
 	controls = map[int]uintptr{}
-	button(idDash, "Dashboard")
-	button(idLog, "Log match")
-	button(idHistory, "History / export")
-	button(idImport, "Import screenshot")
-	button(idCoach, "Analytics")
-	button(idTraining, "Ultron coach")
-	button(idUpdates, "Updates")
-	button(idInsights, "Insights")
-	button(idBenchmark, "Benchmarks")
-	button(idSync, "Account sync")
+	button(idDash, "Overview")
+	button(idHistory, "Matches")
+	button(idCoach, "Performance")
+	button(idTraining, "Coaching")
+	button(idSettings, "Settings")
+	for _, n := range pageActions(tab) {
+		button(n.id, n.text)
+	}
 	switch tab {
 	case 0:
 		combo(idRank, rankChoices, state.Rank)
@@ -338,7 +336,7 @@ func rebuild() {
 		button(idSave, "Save match")
 		button(idCancel, "Cancel")
 	case 2:
-		control(idList, "LISTBOX", "", wsBorder|wsVScroll|1|0x100)
+		control(idList, "LISTBOX", "", wsBorder|wsVScroll|1|0x100|0x10|0x40)
 		for i := len(state.Games) - 1; i >= 0; i-- {
 			g := state.Games[i]
 			r := "LOSS"
@@ -378,13 +376,17 @@ func rebuild() {
 	redraw()
 }
 
-var navItems = []struct{ id, tab, x, w int }{
-	{idDash, 0, 24, 91}, {idLog, 1, 119, 76}, {idHistory, 2, 199, 110}, {idImport, -1, 313, 115}, {idCoach, 3, 432, 75}, {idTraining, 6, 511, 95}, {idInsights, 5, 610, 66}, {idBenchmark, 7, 680, 98}, {idSync, 8, 782, 103}, {idUpdates, 4, 889, 76},
-}
-
 func layout() {
-	for _, n := range navItems {
-		place(n.id, n.x, 83, n.w, 31)
+	for i, n := range primaryNav {
+		place(n.id, 24+i*(width-48)/5, 83, (width-48)/5-8, 31)
+	}
+	actions := pageActions(tab)
+	x := width - 24
+	for i := len(actions) - 1; i >= 0; i-- {
+		n := actions[i]
+		x -= n.w
+		place(n.id, x, 36, n.w, 31)
+		x -= 8
 	}
 	switch tab {
 	case 0:
@@ -450,16 +452,13 @@ func openTab(t int) {
 }
 func paint(dc uintptr) {
 	rect(dc, 0, 0, width, height, bg)
-	label(dc, "ULTRON  /  COMPETITIVE TRACKER", 24, 18, width-380, 20, "small", cyan)
-	label(dc, "Road to Eternity", 24, 39, width-380, 36, "title", white)
-	if tab != 0 {
-		label(dc, state.Rank, width-345, 26, 320, 35, "section", gold)
-	}
+	rect(dc, 0, 0, width, 5, cyan)
+	label(dc, "ULTRON TRACKER   /   ROAD TO ETERNITY", 24, 15, width-380, 20, "small", cyan)
+	label(dc, pageTitle(tab), 24, 36, width-540, 38, "title", white)
 	rule(dc, 24, 124, width-24, 124, line, 1)
-	for _, n := range navItems {
-		if n.tab == tab {
-			rect(dc, n.x, 116, n.w, 3, cyan)
-			break
+	for i, n := range primaryNav {
+		if n.group == pageGroup(tab) {
+			rect(dc, 24+i*(width-48)/5, 116, (width-48)/5-8, 3, cyan)
 		}
 	}
 	switch tab {
@@ -483,9 +482,9 @@ func paint(dc uintptr) {
 		insightsPaint(dc)
 	}
 	rule(dc, 24, height-35, width-24, height-35, line, 1)
-	footer := "LOCAL DATA  /  Optional API sync"
+	footer := "v" + appVersion + "  •  LOCAL DATA  /  " + map[bool]string{true: "Hourly sync enabled", false: "Manual sync"}[state.SyncAuto]
 	if len(watchQueue) > 0 {
-		footer += fmt.Sprintf("  |  %d screenshot(s) waiting in Insights", len(watchQueue))
+		footer += fmt.Sprintf("  |  %d screenshot(s) waiting in Performance → Insights", len(watchQueue))
 	}
 	label(dc, footer, 24, height-31, width-48, 24, "small", muted)
 }
@@ -495,64 +494,6 @@ func card(dc uintptr, x, y, w, h int, heading, val, sub string, c uintptr) {
 	label(dc, heading, x+15, y+8, w-28, 21, "small", muted)
 	label(dc, val, x+15, y+31, w-28, 38, "big", c)
 	label(dc, sub, x+15, y+70, w-28, 18, "small", muted)
-}
-func dashboard(dc uintptr) {
-	s := stats(state.Games)
-	gap := 12
-	cw := (width - 48 - 3*gap) / 4
-	v := []struct {
-		h, v, sub string
-		c         uintptr
-	}{{"LOGGED WIN RATE", fmt.Sprintf("%.1f%%", s.wr()), fmt.Sprintf("%d wins / %d losses", s.W, s.N-s.W), green}, {"OVERALL KDA", kda(s.K, s.D, s.A), fmt.Sprintf("%d / %d / %d", s.K, s.D, s.A), cyan}, {"AVG. DEATHS", fmt.Sprintf("%.1f", div(s.D, s.N)), "Per match", gold}, {"AVG. ACCURACY", fmt.Sprintf("%.1f%%", div(s.Accuracy, s.N)), "Unweighted match average", white}}
-	for i, m := range v {
-		card(dc, 24+i*(cw+gap), 140, cw, 96, m.h, m.v, m.sub, m.c)
-	}
-	y := 248
-	rect(dc, 24, y, width-48, 111, panel)
-	label(dc, fmt.Sprintf("MATCH RECORD   /   %d matches logged", s.N), 38, y+5, width-80, 22, "section", white)
-	bw := width - 76
-	rect(dc, 38, y+34, bw, 10, panel2)
-	if s.N > 0 {
-		w := int(float64(bw) * s.wr() / 100)
-		rect(dc, 38, y+34, w, 10, green)
-		rect(dc, 38+w, y+34, bw-w, 10, red)
-	}
-	label(dc, fmt.Sprintf("%d W    %d L    /    %d MVP or SVP", s.W, s.N-s.W, s.Awards), 38, y+48, width-80, 22, "small", muted)
-	// A tier roadmap reflects the manually recorded rank, not an estimated rating.
-	tiers := []string{"Bronze", "Silver", "Gold", "Platinum", "Diamond", "Grandmaster", "Celestial", "Eternity", "One Above All"}
-	step := (width - 76) / len(tiers)
-	for i, t := range tiers {
-		xx := 38 + i*step
-		c := panel2
-		tc := muted
-		if strings.HasPrefix(state.Rank, t) {
-			c = gold
-			tc = bg
-		}
-		rect(dc, xx, y+76, step-5, 25, c)
-		txt(dc, t, xx+2, y+76, step-9, 25, "small", tc, 0x20|0x4|0x1|0x8000)
-	}
-	y = 371
-	ch := height - 371 - 142
-	if ch < 130 {
-		ch = 130
-	}
-	half := (width - 60) / 2
-	graph(dc, 24, y, half, ch, "KDA  /  LAST 15 MATCHES", false)
-	graph(dc, 36+half, y, width-60-half, ch, "DEATHS  /  LAST 15 MATCHES", true)
-	y += ch + 10
-	rect(dc, 24, y, width-48, 94, panel)
-	label(dc, "AVERAGES", 38, y+5, 130, 20, "small", muted)
-	metrics := []string{fmt.Sprintf("%s damage", num(int(div(s.Damage, s.N)))), fmt.Sprintf("%s healing", num(int(div(s.Healing, s.N)))), fmt.Sprintf("%.1f final hits", div(s.Final, s.N))}
-	if s.Timed > 0 && s.Minutes > 0 {
-		metrics[0] = fmt.Sprintf("%s dmg / 10m", num(int(float64(s.TimedDamage)*10/s.Minutes)))
-		metrics[1] = fmt.Sprintf("%s heal / 10m", num(int(float64(s.TimedHealing)*10/s.Minutes)))
-	}
-	mw := (width - 76) / 3
-	for i, m := range metrics {
-		label(dc, m, 38+i*mw, y+23, mw-6, 28, "section", white)
-	}
-	label(dc, "In-game name for OCR", 38, height-72, 140, 28, "small", gold)
 }
 func graph(dc uintptr, x, y, w, h int, title string, deaths bool) {
 	rect(dc, x, y, w, h, panel)
@@ -757,6 +698,11 @@ func saveMatch() {
 }
 func onCommand(id, notification int) {
 	switch id {
+	case idSettings:
+		if tab == 1 && !ask("Discard unsaved match?") {
+			return
+		}
+		openTab(8)
 	case idSync:
 		if tab == 1 && !ask("Discard unsaved match?") {
 			return
@@ -829,7 +775,7 @@ func onCommand(id, notification int) {
 		beginFeedCheck()
 	case idUpdateBackups:
 		openUpdateBackups()
-	case idCoach:
+	case idAnalyticsPage, idCoach:
 		if tab == 1 && !ask("Discard unsaved match?") {
 			return
 		}
@@ -844,7 +790,7 @@ func onCommand(id, notification int) {
 			return
 		}
 		openTab(1)
-	case idHistory:
+	case idHistoryPage, idHistory:
 		if tab == 1 && !ask("Discard unsaved match?") {
 			return
 		}
@@ -916,6 +862,18 @@ func onCommand(id, notification int) {
 }
 func wndProc(h uintptr, m uint32, w, l uintptr) uintptr {
 	switch m {
+	case 0x2b: // WM_DRAWITEM
+		if paintOwnerItem(l) {
+			return 1
+		}
+	case 0x2c: // WM_MEASUREITEM
+		if measureOwnerItem(l) {
+			return 1
+		}
+	case 0x133, 0x134, 0x138: // edit, list and static backgrounds
+		color.Call(w, white)
+		setBkColor.Call(w, panel2)
+		return controlBrush
 	case wmMinMax:
 		type MinMax struct{ Reserved, MaxSize, MaxPos, MinTrack, MaxTrack Point }
 		p := (*MinMax)(unsafe.Pointer(l))
@@ -1010,6 +968,8 @@ func main() {
 		msg("Could not read existing data. It has not been overwritten.\n" + dataFile + "\n" + err.Error())
 		return
 	}
+	controlBrush, _, _ = brush.Call(panel2)
+	defer del.Call(controlBrush)
 	fonts = map[string]uintptr{"title": mkFont("Segoe UI", 30, 700), "big": mkFont("Segoe UI", 31, 700), "section": mkFont("Segoe UI", 19, 600), "body": mkFont("Segoe UI", 15, 400), "small": mkFont("Segoe UI", 13, 400), "mono": mkFont("Consolas", 15, 400)}
 	inst, _, _ = getModule.Call(0)
 	cur, _, _ := loadCursor.Call(0, 32512)
@@ -1066,9 +1026,9 @@ func analyticsPaint(dc uintptr) {
 	rect(dc, 36+half, y, width-60-half, 132, panel)
 	label(dc, "WINS VS LOSSES", 38, y+5, half-28, 24, "section", white)
 	label(dc, fmt.Sprintf("%d wins  /  %d losses", a.N, b.N), 38, y+33, half-28, 22, "small", muted)
-	label(dc, fmt.Sprintf("Deaths / game: %.1f  vs  %.1f", div(a.D, a.N), div(b.D, b.N)), 38, y+56, half-28, 22, "body", white)
-	label(dc, fmt.Sprintf("Final hits / game: %.1f  vs  %.1f", div(a.Final, a.N), div(b.Final, b.N)), 38, y+79, half-28, 22, "body", white)
-	label(dc, fmt.Sprintf("Accuracy: %.1f%%  vs  %.1f%%", div(a.Accuracy, a.N), div(b.Accuracy, b.N)), 38, y+102, half-28, 22, "small", muted)
+	pairBars(dc, 38, y+55, half-28, "Deaths/game", div(a.D, a.N), div(b.D, b.N), a.N > 0, b.N > 0)
+	pairBars(dc, 38, y+79, half-28, "Final hits/game", div(a.Final, a.N), div(b.Final, b.N), a.N > 0, b.N > 0)
+	pairBars(dc, 38, y+103, half-28, "Accuracy (%)", div(a.Accuracy, a.N), div(b.Accuracy, b.N), a.N > 0, b.N > 0)
 	x := 50 + half
 	label(dc, "PERSONAL COACH", x, y+5, half-28, 24, "section", white)
 	txt(dc, strings.Join(coaching(gs), "\n"), x, y+34, half-28, 90, "body", muted, 0x10)

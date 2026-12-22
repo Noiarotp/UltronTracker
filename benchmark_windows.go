@@ -35,10 +35,11 @@ func benchmarkControls() {
 	button(idBenchmarkImport, "Import reference CSV")
 	button(idBenchmarkReset, "Restore built-in")
 	button(idBenchmarkTemplate, "Save CSV template")
-	control(idBenchmarkRows, "LISTBOX", "", wsBorder|wsVScroll|0x100)
+	control(idBenchmarkRows, "LISTBOX", "", wsBorder|wsVScroll|0x100|0x10|0x40)
 	populateBenchmark()
 }
 func populateBenchmark() {
+	defer redraw()
 	h := controls[idBenchmarkRows]
 	send.Call(h, 0x184, 0, 0)
 	for _, r := range benchmarkRows(state, currentBenchmark(), benchmarkCohort, benchmarkWindow) {
@@ -51,11 +52,12 @@ func benchmarkLayout() {
 	place(idBenchmarkImport, 494, 184, 158, 30)
 	place(idBenchmarkReset, 662, 184, 135, 30)
 	place(idBenchmarkTemplate, 807, 184, 150, 30)
-	place(idBenchmarkRows, 24, 229, width-48, height-283)
+	place(idBenchmarkRows, 24, 482, width-48, height-535)
 }
 func benchmarkPaint(dc uintptr) {
 	label(dc, "High-rank benchmarking", 24, 132, width-48, 28, "section", white)
-	label(dc, "Choose a reference cohort and personal match window. Source and sample sizes shown below.", 24, 158, width-48, 21, "small", muted)
+	label(dc, "Choose a cohort and match window. Bars compare your results to the selected player median.", 24, 158, width-48, 21, "small", muted)
+	benchmarkVisual(dc)
 }
 func pickBenchmark() string {
 	b := make([]uint16, 32768)

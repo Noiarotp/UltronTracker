@@ -1,3 +1,12 @@
+ULTRON TRACKER 3.0.0 — FIVE-SECTION INTERFACE
+============================================
+Overview: rank, win rate, personal performance, accuracy, recorded points trend and recent matches.
+Matches: history, manual logging, screenshot import and CSV export.
+Performance: analytics, insights (including screenshot queue and rank-point entry), benchmarks.
+Coaching: fixed five-match challenge and replay observations.
+Settings: account sync and updates. Use the contextual buttons in the page header to reach these tools.
+Dark native Win32 UI, color-coded matches, comparison bars and challenge progress. Detailed reports remain available. Missing measurements are not replaced with invented values. Existing data and the 2.6.2 sync hotfix are retained. No new UI framework, portraits, or hover charts in this release. Native Windows appearance and interactions require desktop validation.
+
 ULTRON TRACKER 2.6.0 — ROAD TO ETERNITY
 =====================================
 Portable native Windows desktop application, Windows 10/11 64-bit Intel/AMD.
