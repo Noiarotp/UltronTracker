@@ -22,16 +22,14 @@ type navAction struct {
 	text  string
 }
 
-var primaryNav = []struct{ id, group int }{{idDash, 0}, {idHistory, 1}, {idCoach, 2}, {idTraining, 3}, {idSettings, 4}}
+var primaryNav = []struct{ id, group int }{{idDash, 0}, {idHistory, 1}, {idCoach, 2}, {idSettings, 4}}
 
 func pageGroup(t int) int {
 	switch t {
 	case 1, 2:
 		return 1
-	case 3, 5, 7:
+	case 3, 5, 6, 7:
 		return 2
-	case 6:
-		return 3
 	case 4, 8:
 		return 4
 	}
@@ -52,7 +50,7 @@ func pageTitle(t int) string {
 	case 6:
 		return "Ultron coaching"
 	case 7:
-		return "Benchmarks"
+		return "Top Ultron comparisons"
 	case 8:
 		return "Account sync"
 	}
@@ -63,7 +61,7 @@ func pageActions(t int) []navAction {
 	case 1:
 		return []navAction{{idHistoryPage, 105, "History"}, {idLog, 105, "Log match"}, {idImport, 150, "Import screenshot"}}
 	case 2:
-		return []navAction{{idAnalyticsPage, 105, "Analytics"}, {idInsights, 105, "Insights"}, {idBenchmark, 115, "Benchmarks"}}
+		return []navAction{{idBenchmark, 125, "Top players"}, {idAnalyticsPage, 105, "My trends"}, {idInsights, 105, "Insights"}}
 	case 4:
 		return []navAction{{idSync, 125, "Account sync"}, {idUpdates, 105, "Updates"}}
 	}
@@ -160,14 +158,20 @@ func paintOwnerItem(l uintptr) bool {
 		if i >= 0 && i < len(state.Games) {
 			g := state.Games[i]
 			cc := red
-			r := "LOSS"
 			if g.Win {
 				cc = green
-				r = "WIN"
 			}
 			rect(d.DC, x, y+3, 4, h-6, cc)
-			s := fmt.Sprintf("%03d  %-10s  %-4s  %3d/%-3d/%-3d  %8s  %8s  %3d%%  %-4s", i+1, g.Date, r, g.K, g.D, g.A, num(g.Damage), num(g.Healing), g.Accuracy, g.Award)
-			label(d.DC, s, x+10, y, w-15, h, "mono", white)
+			cells := historyCells(g,i+1)
+			for j,col := range historyColumns(w) {
+				tc := white
+				if j == 2 { tc = cc }
+				drawHistoryCell(d.DC,cells[j],x+col.X,y,col.W,h,col.Right,tc)
+			}
+			if d.State&0x10 != 0 {
+				bounds := Rect{int32(x+4),int32(y+1),int32(x+w-1),int32(y+h-1)}
+				drawFocus.Call(d.DC,uintptr(unsafe.Pointer(&bounds)))
+			}
 		}
 		return true
 	}
@@ -216,13 +220,21 @@ func dashboard(dc uintptr) {
 	s := stats(gs)
 	n := s.N
 	cw := (width - 84) / 4
-	score := "—"
-	scoreSub := "Need 8 prior timed matches"
-	if n > 0 {
-		if v, k, ok := performance(gs[n-1], gs[:n-1]); ok {
-			score = fmt.Sprintf("%.0f / 100", v)
-			scoreSub = fmt.Sprintf("vs %d prior timed games", k)
+	var minutes, damage, healing float64
+	timed := 0
+	for _, g := range lastGames(gs,20) {
+		if g.Minutes > 0 && g.Damage >= 0 && g.Healing >= 0 {
+			minutes += g.Minutes
+			damage += float64(g.Damage)
+			healing += float64(g.Healing)
+			timed++
 		}
+	}
+	rateSub := fmt.Sprintf("%d timed games of last %d",timed,min(n,20))
+	damageRate, healingRate := "—","—"
+	if minutes > 0 {
+		damageRate = num(int(math.Round(damage*10/minutes)))
+		healingRate = num(int(math.Round(healing*10/minutes)))
 	}
 	p, err := strconv.Atoi(state.RankProgress)
 	rankSub := "Division points not set"
@@ -236,8 +248,8 @@ func dashboard(dc uintptr) {
 	}
 	card(dc, 24, 140, cw, 96, "CURRENT RANK", rankName, rankSub, gold)
 	card(dc, 36+cw, 140, cw, 96, "WIN RATE", displayMetric(n > 0, s.wr(), "%.1f%%"), fmt.Sprintf("%d W  /  %d L", s.W, n-s.W), green)
-	card(dc, 48+2*cw, 140, cw, 96, "PERSONAL PERFORMANCE", score, scoreSub, cyan)
-	card(dc, 60+3*cw, 140, cw, 96, "ACCURACY", displayMetric(n > 0, div(s.Accuracy, n), "%.1f%%"), "Average of logged matches", white)
+	card(dc, 48+2*cw, 140, cw, 96, "DAMAGE / 10 MIN", damageRate, rateSub, cyan)
+	card(dc, 60+3*cw, 140, cw, 96, "HEALING / 10 MIN", healingRate, rateSub, white)
 	if err == nil && p >= 0 && p <= 99 {
 		rect(dc, 38, 230, cw-28, 3, panel2)
 		rect(dc, 38, 230, (cw-28)*p/100, 3, gold)
@@ -341,9 +353,13 @@ func pointsGraph(dc uintptr, x, y, w, h int, gs []Match) {
 func benchmarkVisual(dc uintptr) {
 	b := currentBenchmark()
 	rows := benchmarkRows(state, b, benchmarkCohort, benchmarkWindow)
-	label(dc, "YOUR RESULTS", 24, 222, 200, 23, "small", cyan)
-	label(dc, "REFERENCE MEDIAN", 242, 222, 200, 23, "small", gold)
-	label(dc, fmt.Sprintf("Season %s  •  %s  •  %s", b.Season, b.Platform, b.AsOf), width-405, 222, 381, 23, "small", muted)
+	label(dc, "YOU", 24, 222, 70, 23, "small", cyan)
+	label(dc, "REFERENCE MEDIAN", 100, 222, 180, 23, "small", gold)
+	refCount := 0
+	for _,p := range b.Rows { if p.Matches >= 10 && p.Wins>=0 && p.Wins<=p.Matches && cohortOK(p.Rank,benchmarkCohort) { refCount++ } }
+	sample := fmt.Sprintf("%d reference players • Season %s • %s",refCount,b.Season,b.AsOf)
+	if refCount<5 { sample = "SMALL SAMPLE • "+sample }
+	label(dc, sample, 300, 222, width-324, 23, "small", muted)
 	i := 0
 	for _, r := range rows {
 		parts := strings.Split(r, " | ")
@@ -358,22 +374,23 @@ func benchmarkVisual(dc uintptr) {
 		}
 		yy := 248 + i*37
 		rect(dc, 24, yy, width-48, 33, panel)
-		label(dc, parts[0], 34, yy, 220, 33, "small", white)
+		metric := parts[0]
+		if metric == "Deaths / 10m (lower is better)" { metric = "Deaths / 10m ↓" }
+		label(dc, metric, 34, yy, 206, 33, "small", white)
 		a, e := strconv.ParseFloat(parts[1], 64)
 		z, f := strconv.ParseFloat(parts[2], 64)
 		mx := math.Max(a, z)
-		bx := 260
-		bw := width - 260 - 255
-		if mx > 0 {
-			if e == nil {
-				rect(dc, bx, yy+5, int(float64(bw)*a/mx), 8, cyan)
-			}
-			if f == nil {
-				rect(dc, bx, yy+20, int(float64(bw)*z/mx), 8, gold)
-			}
+		bx := 242
+		barW := width - bx - 350
+		if barW>0 {
+			rect(dc,bx,yy+5,barW,8,panel2)
+			rect(dc,bx,yy+20,barW,8,panel2)
+			if mx>0 && e==nil && a>=0 { rect(dc,bx,yy+5,int(float64(barW)*a/mx),8,cyan) }
+			if mx>0 && f==nil && z>=0 { rect(dc,bx,yy+20,int(float64(barW)*z/mx),8,gold) }
 		}
-		label(dc, parts[1]+" / "+parts[2], width-240, yy, 150, 33, "small", white)
-		label(dc, "n "+parts[4], width-90, yy, 62, 33, "small", muted)
+		label(dc, parts[1]+" / "+parts[2], width-337, yy, 170, 33, "small", white)
+		label(dc, "Δ "+parts[3], width-162, yy, 78, 33, "small", muted)
+		label(dc, "n "+parts[4], width-83, yy, 59, 33, "small", muted)
 		i++
 	}
 }
@@ -443,4 +460,29 @@ func pairBars(dc uintptr, x, y, w int, name string, a, b float64, ha, hb bool) {
 		}
 	}
 	label(dc, displayMetric(ha, a, "%.1f")+" / "+displayMetric(hb, b, "%.1f"), x+w-95, y, 95, 22, "small", white)
+}
+
+var mapHistoryPoints = user.NewProc("MapWindowPoints")
+
+func drawHistoryCell(dc uintptr, s string, x,y,w,h int, right bool,c uintptr) {
+	flags := uintptr(0x20|0x4|0x8000)
+	if right { flags |= 0x2 }
+	txt(dc,s,x+5,y,w-10,h,"small",c,flags)
+}
+func historyHeader(dc uintptr) {
+	x,w := 25,width-50
+	h := controls[idList]
+	if h != 0 {
+		var r Rect
+		if ok,_,_ := client.Call(h,uintptr(unsafe.Pointer(&r))); ok != 0 && r.R > 0 {
+			w = int(r.R-r.L)
+			var p Point
+			mapHistoryPoints.Call(h,hwnd,uintptr(unsafe.Pointer(&p)),1)
+			x = int(p.X)
+		}
+	}
+	rect(dc,x,157,w,21,panel2)
+	for _,col := range historyColumns(w) {
+		drawHistoryCell(dc,col.Title,x+col.X,157,col.W,21,col.Right,muted)
+	}
 }

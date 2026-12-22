@@ -20,7 +20,7 @@ const (
 	idBenchmarkRows     = 234
 )
 
-var benchmarkCohort = benchmarkRanks[1]
+var benchmarkCohort = benchmarkRanks[2]
 var benchmarkWindow = benchmarkWindows[0]
 
 func currentBenchmark() BenchmarkSet {
@@ -55,8 +55,8 @@ func benchmarkLayout() {
 	place(idBenchmarkRows, 24, 482, width-48, height-535)
 }
 func benchmarkPaint(dc uintptr) {
-	label(dc, "High-rank benchmarking", 24, 132, width-48, 28, "section", white)
-	label(dc, "Choose a cohort and match window. Bars compare your results to the selected player median.", 24, 158, width-48, 21, "small", muted)
+	label(dc, "Compare against high-ranked Ultron players", 24, 132, width-48, 28, "section", white)
+	label(dc, "Eternity+ selected by default. Choose another cohort for a larger reference sample.", 24, 158, width-48, 21, "small", muted)
 	benchmarkVisual(dc)
 }
 func pickBenchmark() string {

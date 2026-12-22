@@ -261,6 +261,8 @@ func benchmarkRows(s State, b BenchmarkSet, cohort, window string) []string {
 		sum, den := 0., 0.
 		n := 0
 		for _, g := range gs {
+			v := m.own(g)
+			if v<0 || math.IsNaN(v) || math.IsInf(v,0) { continue }
 			if m.timed {
 				if g.Minutes <= 0 {
 					continue
@@ -269,7 +271,7 @@ func benchmarkRows(s State, b BenchmarkSet, cohort, window string) []string {
 			} else {
 				den++
 			}
-			sum += m.own(g)
+			sum += v
 			n++
 		}
 		own, med, diff := "N/A", "N/A", "N/A"

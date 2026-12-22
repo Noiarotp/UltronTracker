@@ -60,3 +60,13 @@ func TestBenchmarkNormalization(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestBenchmarkUnknownMetrics(t *testing.T){
+	s:=initial()
+	s.Games=[]Match{{Minutes:10,Final:-1,Accuracy:-1},{Minutes:10,Final:6,Accuracy:70}}
+	b:=BenchmarkSet{Rows:[]BenchmarkRow{{Rank:"Eternity",Matches:20,Wins:12,Accuracy:floatPtr(65),FinalPer10:floatPtr(5)}}}
+	r:=strings.Join(benchmarkRows(s,b,benchmarkRanks[2],benchmarkWindows[0]),"\n")
+	for _,want:=range []string{"Accuracy (%) | 70.0 | 65.0 | +5.0 | 1 / 1","Final hits / 10m | 6.0 | 5.0 | +1.0 | 1 / 1"}{
+		if !strings.Contains(r,want){t.Fatal(want,r)}
+	}
+}

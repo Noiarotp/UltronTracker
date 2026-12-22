@@ -287,8 +287,7 @@ func rebuild() {
 	controls = map[int]uintptr{}
 	button(idDash, "Overview")
 	button(idHistory, "Matches")
-	button(idCoach, "Performance")
-	button(idTraining, "Coaching")
+	button(idCoach, "Top Ultrons")
 	button(idSettings, "Settings")
 	for _, n := range pageActions(tab) {
 		button(n.id, n.text)
@@ -343,7 +342,8 @@ func rebuild() {
 			if g.Win {
 				r = "WIN"
 			}
-			s := fmt.Sprintf("%03d  %-10s  %-4s  %3d/%-3d/%-3d  %8s  %8s  %3d%%  %-4s", i+1, g.Date, r, g.K, g.D, g.A, num(g.Damage), num(g.Healing), g.Accuracy, g.Award)
+			// Listbox stores a label for keyboard selection; the owner draws real columns.
+			s := fmt.Sprintf("%s %s", g.Date, r)
 			send.Call(controls[idList], lbAdd, 0, ptr(u(s)))
 		}
 		if len(state.Games) > 0 {
@@ -378,7 +378,7 @@ func rebuild() {
 
 func layout() {
 	for i, n := range primaryNav {
-		place(n.id, 24+i*(width-48)/5, 83, (width-48)/5-8, 31)
+		place(n.id, 24+i*(width-48)/len(primaryNav), 83, (width-48)/len(primaryNav)-8, 31)
 	}
 	actions := pageActions(tab)
 	x := width - 24
@@ -458,7 +458,7 @@ func paint(dc uintptr) {
 	rule(dc, 24, 124, width-24, 124, line, 1)
 	for i, n := range primaryNav {
 		if n.group == pageGroup(tab) {
-			rect(dc, 24+i*(width-48)/5, 116, (width-48)/5-8, 3, cyan)
+			rect(dc, 24+i*(width-48)/len(primaryNav), 116, (width-48)/len(primaryNav)-8, 3, cyan)
 		}
 	}
 	switch tab {
@@ -484,7 +484,7 @@ func paint(dc uintptr) {
 	rule(dc, 24, height-35, width-24, height-35, line, 1)
 	footer := "v" + appVersion + "  •  LOCAL DATA  /  " + map[bool]string{true: "Hourly sync enabled", false: "Manual sync"}[state.SyncAuto]
 	if len(watchQueue) > 0 {
-		footer += fmt.Sprintf("  |  %d screenshot(s) waiting in Performance → Insights", len(watchQueue))
+		footer += fmt.Sprintf("  |  %d screenshot(s) waiting in Top Ultrons → Insights", len(watchQueue))
 	}
 	label(dc, footer, 24, height-31, width-48, 24, "small", muted)
 }
@@ -595,7 +595,7 @@ func formPaint(dc uintptr) {
 }
 func historyPaint(dc uintptr) {
 	label(dc, "Match history", 24, 132, width-48, 26, "section", white)
-	label(dc, "#    DATE        RESULT    K / D / A         DAMAGE   HEALING   ACC.  AWARD", 28, 157, width-56, 20, "mono", muted)
+	historyHeader(dc)
 	y := height - 170
 	rect(dc, 24, y, width-48, 123, panel)
 	if selected >= 0 && selected < len(state.Games) {
@@ -775,7 +775,12 @@ func onCommand(id, notification int) {
 		beginFeedCheck()
 	case idUpdateBackups:
 		openUpdateBackups()
-	case idAnalyticsPage, idCoach:
+	case idCoach:
+		if tab == 1 && !ask("Discard unsaved match?") {
+			return
+		}
+		openTab(7)
+	case idAnalyticsPage:
 		if tab == 1 && !ask("Discard unsaved match?") {
 			return
 		}

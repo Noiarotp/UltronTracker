@@ -1,3 +1,6 @@
+ULTRON TRACKER 3.0.1 — TOP ULTRONS AND MATCH TABLE
+Four primary sections: Overview, Matches, Top Ultrons, Settings. Coaching is hidden from navigation, but previously saved challenges and replay notes are retained. Top Ultrons opens directly to the Eternity+ comparison, using the existing dated leaderboard snapshot (only one Eternity player in the built-in sample; not a population benchmark). My trends and Insights remain secondary. Match history has shared, scrollbar-aware header and row columns including final hits. Unknown values remain unknown. Native Windows visual alignment requires testing on the user's PC.
+
 ULTRON TRACKER 3.0.0 — FIVE-SECTION INTERFACE
 ============================================
 Overview: rank, win rate, personal performance, accuracy, recorded points trend and recent matches.
