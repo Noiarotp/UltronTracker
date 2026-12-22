@@ -13,8 +13,8 @@ func elitePlotPoint(cx,cy,r,i int,v float64)(int,int){
 func eliteHexagon(dc uintptr,x,y,w,h int,ms [6]eliteMetric) {
 	rect(dc,x,y,w,h,panel)
 	label(dc,"PERFORMANCE HEXAGON",x+14,y+8,w-28,23,"section",white)
-	cx,cy:=x+w/2,y+194
-	r:=min((w-158)/2,118)
+	cx,cy:=x+w/2,y+166
+	r:=min((w-158)/2,104)
 	if r<40{return}
 	for _,scale:=range []float64{0.333333,0.666667,1}{
 		c:=line
