@@ -1,3 +1,5 @@
+3.0.3: Free sync checks up to 20 matches on the first returned page. Sync now offers an optional profile refresh. Disable and re-enable hourly sync to opt into hourly refresh. At most one refresh attempt per hour per configured UID, including failures; cached reads still work. The unofficial endpoint may queue updates; success is not a guarantee of fresh data. Single-hero competitive Ultron validation, historical ordering and manual review remain unchanged. No live refresh verification yet.
+
 3.0.2: Free sync shows explicit skip reasons without relaxing competitive Ultron-only or duplicate/chronology checks. No historical backfill is added.
 
 ULTRON TRACKER 3.0.1 — TOP ULTRONS AND MATCH TABLE

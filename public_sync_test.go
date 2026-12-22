@@ -105,3 +105,35 @@ func TestPublicSkipReasons(t *testing.T) {
 		if e!=nil || r.History!=1 || r.Skipped!=1 || len(r.Candidates)!=0 || !strings.Contains(publicSummary(r),tc.want){t.Fatalf("%+v %v",r,e)}
 	}
 }
+
+func TestPublicRefresh(t *testing.T) {
+	now:=time.Now()
+	if !publicRefreshDue("",now) || publicRefreshDue(now.Add(-10*time.Minute).Format(time.RFC3339),now) || !publicRefreshDue(now.Add(-2*time.Hour).Format(time.RFC3339),now){t.Fatal("refresh cooldown")}
+	for _,status:=range []int{200,429,503}{
+		srv:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+			if r.Method!="POST" || r.URL.Path!="/update-player/123" || r.Header.Get("x-api-key")!="" {t.Error("unexpected refresh request")}
+			w.WriteHeader(status);fmt.Fprint(w,`{"status":"success"}`)
+		}))
+		result:=requestPublicRefresh(context.Background(),syncClient(),srv.URL,"123")
+		srv.Close()
+		if status==200 && !strings.Contains(result,"requested") {t.Fatal(result)}
+		if status!=200 && !strings.Contains(result,"cached history") {t.Fatal(result)}
+	}
+}
+
+func TestPublicChecksWholePage(t *testing.T) {
+	ts:=time.Now().Add(-time.Hour).Unix()
+	srv:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.URL.Path=="/player-match-history/123" {
+			var rows []publicHistory
+			for i:=0;i<14;i++ {rows=append(rows,publicHistory{ID:fmt.Sprintf("m%d",i),Mode:2,Timestamp:ts+int64(i),Duration:600})}
+			json.NewEncoder(w).Encode(rows)
+			return
+		}
+		id:=strings.TrimPrefix(r.URL.Path,"/matches/")
+		fmt.Fprintf(w,`{"match_uid":%q,"match_players":[{"player_uid":123,"is_win":true,"k":20,"d":3,"a":10,"total_hero_damage":12000,"total_hero_heal":14000,"player_heroes":[{"hero_id":1028,"play_time":600}]}]}`,id)
+	}))
+	defer srv.Close()
+	r,e:=fetchPublic(context.Background(),syncClient(),srv.URL,"123",initial())
+	if e!=nil || len(r.Candidates)!=14 || r.Skipped!=0 {t.Fatal(r,e)}
+}

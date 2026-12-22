@@ -33,6 +33,7 @@ type syncResult struct {
 	Err      error
 	Public   *publicReport
 	Fallback string
+	Refresh string
 }
 
 func initSync() {
@@ -73,9 +74,9 @@ func syncPaint(dc uintptr) {
 	label(dc, "Account match sync / free review or optional paid API", 24, 132, width-48, 28, "section", white)
 	label(dc, "Your Marvel Rivals numeric player UID", 24, 165, width-48, 23, "small", muted)
 	label(dc, "Optional RivalsIsland API key (leave blank for free mode)", 24, 231, width-48, 23, "small", muted)
-	txt(dc, syncStatus, 24, 363, width-48, 82, "body", cyan, 0x10)
-	txt(dc, "Free mode: RivalsTracker public history (experimental, no key). Fetches up to five recent match details for review. Final hits, accuracy, award and rank need confirmation. If no key is saved, hourly sync retries free requests while open. Paid RivalsIsland requests remain opt-in; failed requests can fall back to free review.", 24, 455, width-48, 100, "body", white, 0x10)
-	txt(dc, "No game login or memory access. Free provider may be unavailable or stale; no refresh mutation. Screenshot/manual logging remain available. Never buy credits just to test this beta.", 24, 568, width-48, 90, "small", muted, 0x10)
+	txt(dc, syncStatus, 24, 352, width-48, 115, "body", cyan, 0x10)
+	txt(dc, "Free mode: RivalsTracker public history (experimental, no key). Checks up to 20 recent matches for review. Final hits, accuracy, award and rank need confirmation. Free hourly sync can request a profile refresh once per hour with your permission. Paid RivalsIsland requests remain opt-in; failed requests can fall back to free review.", 24, 475, width-48, 100, "body", white, 0x10)
+	txt(dc, "No game login or memory access. The unofficial refresh request may be queued or rejected; cached reads remain available. Screenshot/manual logging remain available. Never buy credits just to test this beta.", 24, 585, width-48, 90, "small", muted, 0x10)
 }
 func saveSyncSettings() bool {
 	if syncBusy {
@@ -102,9 +103,12 @@ func saveSyncSettings() bool {
 	if s.SyncUID != uid {
 		s.SyncCursor = ""
 		s.SyncLastAttempt = ""
+		s.SyncLastRefresh = ""
+		s.SyncRefresh = false
 	}
-	if s.SyncUID != uid || key != syncKey || key == "" || uid == "" {
+	if s.SyncUID != uid || key != syncKey || uid == "" {
 		s.SyncAuto = false
+		s.SyncRefresh = false
 	}
 	s.SyncUID = uid
 	if uid == "" {
@@ -166,7 +170,11 @@ func syncCommand(id int) {
 		if syncKey != "" && !ask("Request up to 20 competitive matches from RivalsIsland? This uses API credits. If it fails, try free RivalsTracker review. Continue?") {
 			return
 		}
-		startSync()
+		refresh := false
+		if syncKey=="" && publicRefreshDue(state.SyncLastRefresh,time.Now()) {
+			refresh = ask("Request a RivalsTracker profile refresh before reading matches? The provider may queue the request. No API credits; at most once per hour.")
+		}
+		startSync(refresh)
 	case idSyncToggle:
 		if syncBusy {
 			msg("Wait for the current request to finish.")
@@ -175,6 +183,7 @@ func syncCommand(id int) {
 		if state.SyncAuto {
 			s := state
 			s.SyncAuto = false
+			s.SyncRefresh = false
 			if change(s) {
 				syncStatus = "Hourly sync disabled."
 				rebuild()
@@ -197,6 +206,10 @@ func syncCommand(id int) {
 		}
 		s := state
 		s.SyncAuto = true
+		s.SyncRefresh = false
+		if syncKey=="" {
+			s.SyncRefresh = ask("Also request a RivalsTracker profile refresh at most once per hour? This is an unofficial provider operation. Choose No for cached reads only.")
+		}
 		if change(s) {
 			syncNext = nextSyncTime(state.SyncLastAttempt)
 			syncStatus = "Hourly sync enabled."
@@ -205,12 +218,15 @@ func syncCommand(id int) {
 		}
 	}
 }
-func startSync() {
+func startSync(wantRefresh bool) {
 	if syncBusy || state.SyncUID == "" || tab == 1 {
 		return
 	}
 	s := state
-	s.SyncLastAttempt = time.Now().UTC().Format(time.RFC3339)
+	now:=time.Now()
+	s.SyncLastAttempt = now.UTC().Format(time.RFC3339)
+	refresh:=wantRefresh && syncKey=="" && publicRefreshDue(s.SyncLastRefresh,now)
+	if refresh {s.SyncLastRefresh=s.SyncLastAttempt}
 	if !change(s) {
 		syncNext = time.Time{}
 		return
@@ -222,9 +238,14 @@ func startSync() {
 	syncStatus = "Fetching recent competitive matches..."
 	redraw()
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 		defer cancel()
 		result := syncResult{UID: uid}
+		if refresh {
+			rc,stop:=context.WithTimeout(ctx,15*time.Second)
+			result.Refresh=requestPublicRefresh(rc,syncClient(),publicSyncBase,uid)
+			stop()
+		}
 		if key != "" {
 			result.Page, result.Err = fetchSync(ctx, syncClient(), syncBase, uid, key, cursor)
 		}
@@ -246,7 +267,7 @@ func syncTick() {
 	}
 	finishSync()
 	if state.SyncAuto && !syncBusy && !syncNext.IsZero() && !time.Now().Before(syncNext) {
-		startSync()
+		startSync(state.SyncRefresh)
 	}
 }
 func finishSync() {
@@ -272,6 +293,7 @@ func finishSync() {
 				publicQueue = r.Public.Candidates
 				syncStatus = publicSummary(*r.Public)
 			}
+			if r.Refresh!="" {syncStatus += " "+r.Refresh}
 			if r.Fallback != "" {
 				syncStatus = r.Fallback + " Paid sync paused. " + syncStatus
 			}

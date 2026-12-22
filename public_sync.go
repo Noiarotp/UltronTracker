@@ -16,7 +16,8 @@ import (
 // Experimental public website endpoint, documented in GS-Rionnag/rivals-api
 // RIVALSTRACKER_API.md (2026-10-01). No API key, refresh mutation, or scraping bypass.
 const publicSyncBase = "https://api.rivalstracker.com/api"
-const publicDetailLimit = 5
+const publicDetailLimit = 20
+const publicRefreshInterval = time.Hour
 
 type publicID string
 
@@ -283,7 +284,12 @@ func fetchPublic(ctx context.Context, c *http.Client, base, uid string, s State)
 		rows = rows[len(rows)-publicDetailLimit:]
 	}
 	visited := map[string]bool{}
-	for _, h := range rows {
+	for i, h := range rows {
+		if ctx.Err()!=nil {
+			out.Skipped += len(rows)-i
+			out.DetailError = "Sync timed out; remaining matches not checked."
+			break
+		}
 		switch {
 		case !safePublicID(h.ID):
 			out.InvalidID++
@@ -304,6 +310,11 @@ func fetchPublic(ctx context.Context, c *http.Client, base, uid string, s State)
 		if e := publicJSON(ctx, c, base+"/matches/"+url.PathEscape(h.ID), &envelope); e != nil {
 			out.DetailError = "Match detail: " + e.Error()
 			out.Skipped++
+			if strings.Contains(e.Error(),"HTTP 429") {
+				out.Skipped += len(rows)-i-1
+				out.DetailError += " Remaining matches not checked."
+				break
+			}
 			continue
 		}
 		d, e := publicTargetDetail(envelope,uid)
@@ -328,7 +339,7 @@ func publicSummary(r publicReport) string {
 		{r.Older,"older than saved history (backfill not supported)"},
 		{r.OtherMode,"not competitive"},
 		{r.InvalidID,"unsupported match ID"},
-		{r.Limited,"outside five-match check"},
+		{r.Limited,"outside 20-match check"},
 	} {
 		if item.n>0 { reasons=append(reasons,fmt.Sprintf("%d %s",item.n,item.label)) }
 	}
@@ -337,4 +348,28 @@ func publicSummary(r publicReport) string {
 	summary:=fmt.Sprintf("Free history: %d rows, %d ready for review, %d skipped.",r.History,len(r.Candidates),r.Skipped)
 	if len(reasons)>0 { summary+=" "+strings.Join(reasons,"; ") }
 	return summary
+}
+
+func publicRefreshDue(last string, now time.Time) bool {
+	t, err := time.Parse(time.RFC3339,last)
+	return err != nil || !now.Before(t.Add(publicRefreshInterval))
+}
+
+// Explicitly opted-in request to the provider's observed refresh endpoint.
+// A successful response requests a refresh, not proof that history is fresh.
+func requestPublicRefresh(ctx context.Context,c *http.Client,base,uid string) string {
+	if !validUID(uid) { return "Refresh not requested: invalid UID." }
+	req,e:=http.NewRequestWithContext(ctx,http.MethodPost,base+"/update-player/"+url.PathEscape(uid),nil)
+	if e!=nil { return "Refresh request could not be created." }
+	req.Header.Set("Accept","application/json")
+	res,e:=c.Do(req)
+	if e!=nil { return "Profile refresh unavailable; reading cached history." }
+	defer res.Body.Close()
+	if res.StatusCode==429 { return "Provider refresh cooldown/rate limit; reading cached history." }
+	if res.StatusCode!=200 && res.StatusCode!=202 {return fmt.Sprintf("Refresh HTTP %d; reading cached history.",res.StatusCode)}
+	b,e:=limited(res.Body,64*1024)
+	if e!=nil {return "Refresh response unreadable; reading cached history."}
+	var result struct {Status string `json:"status"`}
+	if json.Unmarshal(b,&result)!=nil || result.Status!="success" {return "Refresh not confirmed; reading cached history."}
+	return "Profile refresh requested; provider may still be processing."
 }

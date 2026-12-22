@@ -43,6 +43,8 @@ type Match struct {
 	ReviewAction   string  `json:"review_action,omitempty"`
 }
 type State struct {
+	SyncRefresh bool `json:"sync_refresh,omitempty"`
+	SyncLastRefresh string `json:"sync_last_refresh,omitempty"`
 	SyncLastAttempt string        `json:"sync_last_attempt,omitempty"`
 	SyncCursor      string        `json:"sync_cursor,omitempty"`
 	SyncUID         string        `json:"sync_uid,omitempty"`
