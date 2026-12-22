@@ -294,6 +294,7 @@ func rebuild() {
 	button(idUpdates, "Updates")
 	button(idInsights, "Insights")
 	button(idBenchmark, "Benchmarks")
+	button(idSync, "Account sync")
 	switch tab {
 	case 0:
 		combo(idRank, rankChoices, state.Rank)
@@ -313,6 +314,9 @@ func rebuild() {
 		vals := []int{g.K, g.D, g.A, g.Final, g.Damage, g.Healing, g.Blocked, g.Accuracy}
 		for i, v := range vals {
 			s := strconv.Itoa(v)
+			if i == 6 && g.BlockedUnknown {
+				s = ""
+			}
 			if (editing < 0 && !imported) || v < 0 {
 				s = ""
 			}
@@ -356,6 +360,8 @@ func rebuild() {
 		button(idDelete, "Delete match")
 		button(idExport, "Export CSV")
 		button(idFolder, "Open data folder")
+	case 8:
+		syncControls()
 	case 7:
 		benchmarkControls()
 	case 6:
@@ -373,7 +379,7 @@ func rebuild() {
 }
 
 var navItems = []struct{ id, tab, x, w int }{
-	{idDash, 0, 24, 105}, {idLog, 1, 135, 94}, {idHistory, 2, 235, 128}, {idImport, -1, 369, 140}, {idCoach, 3, 515, 83}, {idTraining, 6, 604, 105}, {idInsights, 5, 715, 70}, {idBenchmark, 7, 791, 102}, {idUpdates, 4, 899, 76},
+	{idDash, 0, 24, 91}, {idLog, 1, 119, 76}, {idHistory, 2, 199, 110}, {idImport, -1, 313, 115}, {idCoach, 3, 432, 75}, {idTraining, 6, 511, 95}, {idInsights, 5, 610, 66}, {idBenchmark, 7, 680, 98}, {idSync, 8, 782, 103}, {idUpdates, 4, 889, 76},
 }
 
 func layout() {
@@ -418,6 +424,8 @@ func layout() {
 		place(idDelete, 152, y, 120, 32)
 		place(idExport, width-268, y, 120, 32)
 		place(idFolder, width-140, y, 116, 32)
+	case 8:
+		syncLayout()
 	case 7:
 		benchmarkLayout()
 	case 6:
@@ -465,6 +473,8 @@ func paint(dc uintptr) {
 		analyticsPaint(dc)
 	case 4:
 		updatePaint(dc)
+	case 8:
+		syncPaint(dc)
 	case 7:
 		benchmarkPaint(dc)
 	case 6:
@@ -473,7 +483,7 @@ func paint(dc uintptr) {
 		insightsPaint(dc)
 	}
 	rule(dc, 24, height-35, width-24, height-35, line, 1)
-	footer := "LOCAL DATA  /  No game account connection required"
+	footer := "LOCAL DATA  /  Optional API sync"
 	if len(watchQueue) > 0 {
 		footer += fmt.Sprintf("  |  %d screenshot(s) waiting in Insights", len(watchQueue))
 	}
@@ -656,7 +666,7 @@ func historyPaint(dc uintptr) {
 			cc = green
 		}
 		label(dc, fmt.Sprintf("MATCH %d   /   %s   /   %s", selected+1, r, g.Rank), 38, y+7, width-76, 25, "section", cc)
-		label(dc, fmt.Sprintf("KDA %s   |   %d final hits   |   %s blocked   |   Duration: %s", kda(g.K, g.D, g.A), g.Final, num(g.Blocked), duration(g.Minutes)), 38, y+36, width-76, 25, "body", white)
+		label(dc, fmt.Sprintf("KDA %s   |   %d final hits   |   %s blocked   |   Duration: %s", kda(g.K, g.D, g.A), g.Final, blockedDisplay(g), duration(g.Minutes)), 38, y+36, width-76, 25, "body", white)
 		n := strings.TrimSpace(strings.Join([]string{g.Map, g.Teamup, g.Composition, g.Replay, g.Points, g.Allies, g.Enemies, g.Notes}, "  |  "))
 		if n == "" {
 			n = "No notes recorded."
@@ -676,7 +686,12 @@ func saveMatch() {
 	g := Match{Date: strings.TrimSpace(value(201)), Win: comboValue(202, []string{"Win", "Loss"}) == "Win", Rank: comboValue(203, rankChoices), Award: comboValue(204, []string{"None", "MVP", "SVP"}), Notes: value(214), Map: strings.TrimSpace(value(215)), Teamup: comboValue(216, []string{"Unknown", "Iron Man", "Peni Parker", "Other", "None"}), Composition: comboValue(217, []string{"Unknown", "1 Strategist", "2 Strategists", "3 Strategists", "4+ Strategists"}), Replay: strings.TrimSpace(value(218)), Points: strings.TrimSpace(value(219)), ImportSource: draft.ImportSource, ImageHash: draft.ImageHash, Allies: strings.TrimSpace(value(225)), Enemies: strings.TrimSpace(value(226)), LoggedAt: matchLoggedTime(draft, editing)}
 	p := []*int{&g.K, &g.D, &g.A, &g.Final, &g.Damage, &g.Healing, &g.Blocked, &g.Accuracy}
 	for i, a := range p {
-		v, e := strconv.Atoi(strings.TrimSpace(value(205 + i)))
+		raw := strings.TrimSpace(value(205 + i))
+		if i == 6 && draft.BlockedUnknown && raw == "" {
+			g.BlockedUnknown = true
+			continue
+		}
+		v, e := strconv.Atoi(raw)
 		if e != nil {
 			msg("Enter a whole number for " + fields[4+i].label + " (0 is allowed).")
 			return
@@ -699,10 +714,20 @@ func saveMatch() {
 	s := state
 	s.Games = append([]Match{}, s.Games...)
 	if editing >= 0 {
+		g.RemoteID = draft.RemoteID
+		g.RemoteUID = draft.RemoteUID
 		g.ReviewFocus = draft.ReviewFocus
 		g.ReviewAction = draft.ReviewAction
 		s.Games[editing] = g
 	} else {
+		for _, old := range state.Games {
+			if old.RemoteID != "" && sameScore(old, g) {
+				if !ask("This appears to match an API-synced game. Save another copy anyway?") {
+					return
+				}
+				break
+			}
+		}
 		s.Games = append(s.Games, g)
 		s.Rank = g.Rank
 		s.RankProgress = advanceProgress(state, g)
@@ -713,6 +738,13 @@ func saveMatch() {
 }
 func onCommand(id, notification int) {
 	switch id {
+	case idSync:
+		if tab == 1 && !ask("Discard unsaved match?") {
+			return
+		}
+		openTab(8)
+	case idSyncSave, idSyncNow, idSyncToggle:
+		syncCommand(id)
 	case idBenchmark:
 		if tab == 1 && !ask("Discard unsaved match?") {
 			return
@@ -910,7 +942,12 @@ func wndProc(h uintptr, m uint32, w, l uintptr) uintptr {
 	case wmTimer:
 		if w == 1 {
 			watchTick()
+		} else if w == 2 {
+			syncTick()
 		}
+		return 0
+	case wmSyncResult:
+		finishSync()
 		return 0
 	case wmWatchResult:
 		finishWatch()
@@ -977,6 +1014,7 @@ func main() {
 	update.Call(hwnd)
 	startFeedCheck(storedFeed(), true)
 	initWatch()
+	initSync()
 	var m Msg
 	for {
 		v, _, _ := getmsg.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
@@ -1040,4 +1078,11 @@ func analyticsPaint(dc uintptr) {
 		}
 	}
 	label(dc, "Small samples and raw match totals are not skill ratings. Tag matches and record duration for better comparisons.", 24, height-66, width-48, 25, "small", muted)
+}
+
+func blockedDisplay(g Match) string {
+	if g.BlockedUnknown {
+		return "Unknown"
+	}
+	return num(g.Blocked)
 }

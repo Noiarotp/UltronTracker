@@ -1,4 +1,4 @@
-ULTRON TRACKER 2.5.0 — ROAD TO ETERNITY
+ULTRON TRACKER 2.6.0 — ROAD TO ETERNITY
 =====================================
 Portable native Windows desktop application, Windows 10/11 64-bit Intel/AMD.
 For the initial 2.1.0 upgrade, close the old tracker, extract the ZIP into a
@@ -11,7 +11,7 @@ Existing match history is retained; a fresh installation starts empty.
 Your in-game name is saved locally via the Dashboard. Back up the JSON before upgrading. Version 2 adds optional
 fields to the existing format; avoid editing the same save using version 1.
 No telemetry, game login or game memory reading. Network requests occur only
-when the tracker checks for updates on startup or you explicitly check or download an update.
+when checking or downloading updates or when you explicitly configure the optional account sync.
 
 UPDATES (NEW IN 2.1.0)
 In the Updates tab, select Install release ZIP and choose a newer release ZIP.
@@ -151,3 +151,38 @@ The five metric fields may be blank; use the same source, date, season and
 platform for all rows; up to 500 players. Restore built-in removes the override.
 No network request is made to reference sites. Snapshot refresh is manual via
 CSV or later software releases. All imported reference data stays local.
+
+ACCOUNT MATCH SYNC (2.6.0 BETA)
+Uses the third-party RivalsIsland documented detailed-match-history endpoint.
+https://api.rivalsisland.com/docs/detailed-match-history
+Create your own API key via https://api.rivalsisland.com/ (Discord login).
+No Marvel Rivals password is required. Set your own numeric game UID and key
+in Account sync. Key is masked and saved separately using Windows DPAPI,
+bound to your Windows user. Do not send it in chat. Key is never saved to
+match history or backups. Clear the key and Save settings to remove it.
+Other programs running under your Windows user may be able to decrypt it.
+Sync now asks before each request. Enable hourly sync is opt-in and checks
+at most hourly while the application is open, with last attempt persisted.
+Manual requests are separately confirmed. The service charges credits: 100
+per started 20 returned records, 10 if a filtered request finds none, and
+possible additional search credits. Review provider pricing and quota before
+enabling. Automatic sync stops on HTTP/network/response errors. No subscription
+or provider credentials are included.
+Initial sync checks the newest 20 competitive records; subsequent sync requests
+use a timestamp filter with 10-minute overlap. No full historical backfill.
+Imports completed, non-draw, single-hero Ultron competitive games with complete
+required stats and recognised rank. Mixed hero games or missing stats are skipped.
+Damage taken is not blocked damage: blocked damage is unknown, not zero;
+CSV leaves it blank. The API does not establish team-up activation. Allies and
+enemies represent recorded hero appearances, not simultaneous compositions.
+Remote match ID plus player UID prevents repeated imports, including deleted
+API matches; matching date/result/KDA/final hits/damage/healing (within one)
+protects against likely duplicate manual entries. New records append in
+chronological order within the batch; older dates and records older than
+the newest synced timestamp are skipped to preserve coaching challenge history.
+Delayed matches outside the overlap or beyond the latest 20 may be missed.
+Rank points are rounded to integers and current rank follows newest imported
+Ultron match, not every played match. Match history is backed up before adding.
+Tests use a synthetic fixture based on provider's documented match schema;
+actual API response with a valid key and native Windows UI have NOT been tested.
+If live schema differs, import safely rejects/ skips records instead of guessing.

@@ -12,42 +12,50 @@ import (
 )
 
 type Match struct {
-	Date         string  `json:"date"`
-	Win          bool    `json:"win"`
-	K            int     `json:"eliminations"`
-	D            int     `json:"deaths"`
-	A            int     `json:"assists"`
-	Final        int     `json:"final_hits"`
-	Damage       int     `json:"damage"`
-	Healing      int     `json:"healing"`
-	Blocked      int     `json:"blocked"`
-	Accuracy     int     `json:"accuracy"`
-	Minutes      float64 `json:"minutes,omitempty"`
-	Rank         string  `json:"rank"`
-	Award        string  `json:"award"`
-	Notes        string  `json:"notes,omitempty"`
-	Map          string  `json:"map,omitempty"`
-	Teamup       string  `json:"teamup,omitempty"`
-	Composition  string  `json:"composition,omitempty"`
-	Replay       string  `json:"replay,omitempty"`
-	Points       string  `json:"points,omitempty"`
-	ImportSource string  `json:"import_source,omitempty"`
-	ImageHash    string  `json:"image_hash,omitempty"`
-	Allies       string  `json:"allies,omitempty"`
-	Enemies      string  `json:"enemies,omitempty"`
-	LoggedAt     string  `json:"logged_at,omitempty"`
-	ReviewFocus  string  `json:"review_focus,omitempty"`
-	ReviewAction string  `json:"review_action,omitempty"`
+	RemoteID       string  `json:"remote_id,omitempty"`
+	RemoteUID      string  `json:"remote_uid,omitempty"`
+	BlockedUnknown bool    `json:"blocked_unknown,omitempty"`
+	Date           string  `json:"date"`
+	Win            bool    `json:"win"`
+	K              int     `json:"eliminations"`
+	D              int     `json:"deaths"`
+	A              int     `json:"assists"`
+	Final          int     `json:"final_hits"`
+	Damage         int     `json:"damage"`
+	Healing        int     `json:"healing"`
+	Blocked        int     `json:"blocked"`
+	Accuracy       int     `json:"accuracy"`
+	Minutes        float64 `json:"minutes,omitempty"`
+	Rank           string  `json:"rank"`
+	Award          string  `json:"award"`
+	Notes          string  `json:"notes,omitempty"`
+	Map            string  `json:"map,omitempty"`
+	Teamup         string  `json:"teamup,omitempty"`
+	Composition    string  `json:"composition,omitempty"`
+	Replay         string  `json:"replay,omitempty"`
+	Points         string  `json:"points,omitempty"`
+	ImportSource   string  `json:"import_source,omitempty"`
+	ImageHash      string  `json:"image_hash,omitempty"`
+	Allies         string  `json:"allies,omitempty"`
+	Enemies        string  `json:"enemies,omitempty"`
+	LoggedAt       string  `json:"logged_at,omitempty"`
+	ReviewFocus    string  `json:"review_focus,omitempty"`
+	ReviewAction   string  `json:"review_action,omitempty"`
 }
 type State struct {
-	Version      int           `json:"version"`
-	Rank         string        `json:"rank"`
-	Games        []Match       `json:"matches"`
-	Player       string        `json:"player,omitempty"`
-	WatchFolder  string        `json:"watch_folder,omitempty"`
-	RankProgress string        `json:"rank_progress,omitempty"`
-	Challenge    *Challenge    `json:"challenge,omitempty"`
-	Benchmark    *BenchmarkSet `json:"benchmark,omitempty"`
+	SyncLastAttempt string        `json:"sync_last_attempt,omitempty"`
+	SyncCursor      string        `json:"sync_cursor,omitempty"`
+	SyncUID         string        `json:"sync_uid,omitempty"`
+	SyncAuto        bool          `json:"sync_auto,omitempty"`
+	SyncSeen        []string      `json:"sync_seen,omitempty"`
+	Version         int           `json:"version"`
+	Rank            string        `json:"rank"`
+	Games           []Match       `json:"matches"`
+	Player          string        `json:"player,omitempty"`
+	WatchFolder     string        `json:"watch_folder,omitempty"`
+	RankProgress    string        `json:"rank_progress,omitempty"`
+	Challenge       *Challenge    `json:"challenge,omitempty"`
+	Benchmark       *BenchmarkSet `json:"benchmark,omitempty"`
 }
 
 var ranks = []string{"Bronze III", "Bronze II", "Bronze I", "Silver III", "Silver II", "Silver I", "Gold (division unknown)", "Gold III", "Gold II", "Gold I", "Platinum III", "Platinum II", "Platinum I", "Diamond III", "Diamond II", "Diamond I", "Grandmaster III", "Grandmaster II", "Grandmaster I", "Celestial III", "Celestial II", "Celestial I", "Eternity", "One Above All"}
@@ -152,6 +160,7 @@ func (m Match) validate() error {
 
 type Stats struct {
 	N, W, K, D, A, Final, Damage, Healing, Blocked, Accuracy, Awards, Timed int
+	BlockedKnown                                                            int
 	Minutes                                                                 float64
 	TimedDamage, TimedHealing, TimedDeaths                                  int
 }
@@ -171,7 +180,10 @@ func stats(gs []Match) Stats {
 		s.Final += g.Final
 		s.Damage += g.Damage
 		s.Healing += g.Healing
-		s.Blocked += g.Blocked
+		if !g.BlockedUnknown {
+			s.Blocked += g.Blocked
+			s.BlockedKnown++
+		}
 		s.Accuracy += g.Accuracy
 		if g.Minutes > 0 {
 			s.Timed++
@@ -212,7 +224,7 @@ func exportCSV(path string, gs []Match) error {
 		return e
 	}
 	w := csv.NewWriter(f)
-	e = w.Write([]string{"Date", "Result", "Rank", "Eliminations", "Deaths", "Assists", "Final hits", "Damage", "Healing", "Blocked", "Accuracy %", "Minutes", "Award", "Notes", "Map", "Team-up", "Composition", "Replay", "Rank points change", "Screenshot", "Allies", "Enemies", "Logged at", "Review focus", "Review action"})
+	e = w.Write([]string{"Date", "Result", "Rank", "Eliminations", "Deaths", "Assists", "Final hits", "Damage", "Healing", "Blocked", "Accuracy %", "Minutes", "Award", "Notes", "Map", "Team-up", "Composition", "Replay", "Rank points change", "Screenshot", "Allies", "Enemies", "Logged at", "Review focus", "Review action", "Remote match ID", "Remote player UID"})
 	if e == nil {
 		for _, g := range gs {
 			r := "Loss"
@@ -223,7 +235,7 @@ func exportCSV(path string, gs []Match) error {
 			if strings.HasPrefix(notes, "=") || strings.HasPrefix(notes, "+") || strings.HasPrefix(notes, "-") || strings.HasPrefix(notes, "@") || strings.HasPrefix(notes, "\t") || strings.HasPrefix(notes, "\r") {
 				notes = "'" + notes
 			}
-			e = w.Write([]string{g.Date, r, g.Rank, strconv.Itoa(g.K), strconv.Itoa(g.D), strconv.Itoa(g.A), strconv.Itoa(g.Final), strconv.Itoa(g.Damage), strconv.Itoa(g.Healing), strconv.Itoa(g.Blocked), strconv.Itoa(g.Accuracy), fmt.Sprint(g.Minutes), g.Award, notes, safeCSV(g.Map), safeCSV(g.Teamup), safeCSV(g.Composition), safeCSV(g.Replay), g.Points, safeCSV(g.ImportSource), safeCSV(g.Allies), safeCSV(g.Enemies), g.LoggedAt, safeCSV(g.ReviewFocus), safeCSV(g.ReviewAction)})
+			e = w.Write([]string{g.Date, r, g.Rank, strconv.Itoa(g.K), strconv.Itoa(g.D), strconv.Itoa(g.A), strconv.Itoa(g.Final), strconv.Itoa(g.Damage), strconv.Itoa(g.Healing), blockedCSV(g), strconv.Itoa(g.Accuracy), fmt.Sprint(g.Minutes), g.Award, notes, safeCSV(g.Map), safeCSV(g.Teamup), safeCSV(g.Composition), safeCSV(g.Replay), g.Points, safeCSV(g.ImportSource), safeCSV(g.Allies), safeCSV(g.Enemies), g.LoggedAt, safeCSV(g.ReviewFocus), safeCSV(g.ReviewAction), safeCSV(g.RemoteID), safeCSV(g.RemoteUID)})
 			if e != nil {
 				break
 			}
@@ -245,4 +257,11 @@ func safeCSV(s string) string {
 		return "'" + s
 	}
 	return s
+}
+
+func blockedCSV(g Match) string {
+	if g.BlockedUnknown {
+		return ""
+	}
+	return strconv.Itoa(g.Blocked)
 }
