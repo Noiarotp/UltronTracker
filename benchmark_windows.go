@@ -20,8 +20,8 @@ const (
 	idBenchmarkRows     = 234
 )
 
-var benchmarkCohort = benchmarkRanks[2]
-var benchmarkWindow = benchmarkWindows[0]
+var benchmarkCohort = eliteSources[0]
+var benchmarkWindow = eliteWindows[1]
 
 func currentBenchmark() BenchmarkSet {
 	if state.Benchmark != nil {
@@ -30,8 +30,8 @@ func currentBenchmark() BenchmarkSet {
 	return defaultBenchmark()
 }
 func benchmarkControls() {
-	combo(idBenchmarkCohort, benchmarkRanks, benchmarkCohort)
-	combo(idBenchmarkWindow, benchmarkWindows, benchmarkWindow)
+	combo(idBenchmarkCohort, eliteSources, benchmarkCohort)
+	combo(idBenchmarkWindow, eliteWindows, benchmarkWindow)
 	button(idBenchmarkImport, "Import reference CSV")
 	button(idBenchmarkReset, "Restore built-in")
 	button(idBenchmarkTemplate, "Save CSV template")
@@ -42,9 +42,19 @@ func populateBenchmark() {
 	defer redraw()
 	h := controls[idBenchmarkRows]
 	send.Call(h, 0x184, 0, 0)
-	for _, r := range benchmarkRows(state, currentBenchmark(), benchmarkCohort, benchmarkWindow) {
-		send.Call(h, lbAdd, 0, ptr(u(r)))
+	b:=eliteSnapshot(benchmarkCohort,state.Benchmark)
+	ms:=eliteCompare(eliteGames(state,benchmarkWindow),b)
+	rows:=[]string{"Source: "+b.Source+" | "+b.AsOf+" | Platform: "+b.Platform,
+		"Third-party leaderboard order; not an official worldwide ranking. Ranks and game samples vary.",
+		"Reference rates may use hero play time rather than full match time. Accuracy and final hits may be unavailable.",
 	}
+	if !b.PerGameDeaths && benchmarkCohort==eliteSources[0] {rows=append(rows,"Reference deaths/10 estimated from rounded deaths and hours.")}
+	if benchmarkCohort==eliteSources[2] {rows=append(rows,"Custom #1 means first CSV row; order is user supplied, not verified.")}
+	for i,p:=range b.Players {
+		rows=append(rows,fmt.Sprintf("#%d  %s  |  %s  |  %d games  |  %s win rate",i+1,p.Name,p.Rank,p.Matches,eliteValue(p.V[0],0)))
+	}
+	for _,m:=range ms{rows=append(rows,fmt.Sprintf("%s: %d personal matches / %d reference players with data",m.Name,m.OwnN,m.RefN))}
+	for _,r:=range rows {send.Call(h,lbAdd,0,ptr(u(r)))}
 }
 func benchmarkLayout() {
 	place(idBenchmarkCohort, 24, 184, 210, 220)
@@ -52,12 +62,12 @@ func benchmarkLayout() {
 	place(idBenchmarkImport, 494, 184, 158, 30)
 	place(idBenchmarkReset, 662, 184, 135, 30)
 	place(idBenchmarkTemplate, 807, 184, 150, 30)
-	place(idBenchmarkRows, 24, 482, width-48, height-535)
+	place(idBenchmarkRows, 24, 650, width-48, height-693)
 }
 func benchmarkPaint(dc uintptr) {
-	label(dc, "Compare against high-ranked Ultron players", 24, 132, width-48, 28, "section", white)
-	label(dc, "Eternity+ selected by default. Choose another cohort for a larger reference sample.", 24, 158, width-48, 21, "small", muted)
-	benchmarkVisual(dc)
+	label(dc, "You vs the top 10 Ultron players", 24, 132, width-48, 28, "section", white)
+	label(dc, "Choose a leaderboard snapshot and your match window. Missing reference metrics stay blank.", 24, 158, width-48, 21, "small", muted)
+	elitePaint(dc)
 }
 func pickBenchmark() string {
 	b := make([]uint16, 32768)
@@ -78,8 +88,8 @@ func benchmarkCommand(id, notification int) {
 		if notification != 1 {
 			return
 		}
-		benchmarkCohort = comboValue(idBenchmarkCohort, benchmarkRanks)
-		benchmarkWindow = comboValue(idBenchmarkWindow, benchmarkWindows)
+		benchmarkCohort = comboValue(idBenchmarkCohort, eliteSources)
+		benchmarkWindow = comboValue(idBenchmarkWindow, eliteWindows)
 		populateBenchmark()
 	case idBenchmarkImport:
 		p := pickBenchmark()
@@ -108,7 +118,8 @@ func benchmarkCommand(id, notification int) {
 		s := state
 		s.Benchmark = &b
 		if change(s) {
-			populateBenchmark()
+			benchmarkCohort=eliteSources[2]
+			rebuild()
 		}
 	case idBenchmarkReset:
 		if state.Benchmark == nil {
@@ -120,7 +131,8 @@ func benchmarkCommand(id, notification int) {
 		s := state
 		s.Benchmark = nil
 		if change(s) {
-			populateBenchmark()
+			benchmarkCohort=eliteSources[0]
+			rebuild()
 		}
 	case idBenchmarkTemplate:
 		p := dataFile + ".benchmark-template.csv"
