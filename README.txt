@@ -187,7 +187,7 @@ Tests use a synthetic fixture based on provider's documented match schema;
 actual API response with a valid key and native Windows UI have NOT been tested.
 If live schema differs, import safely rejects/ skips records instead of guessing.
 
-FREE MATCH REVIEW (2.6.1 EXPERIMENTAL)
+FREE MATCH REVIEW (2.6.2 EXPERIMENTAL)
 Leave the optional API key blank and enter your own numeric UID. Sync now
 queries previously documented RivalsTracker public read-only endpoints;
 up to 20 history rows and 5 newest match details per request. No paid credits,
@@ -202,3 +202,5 @@ Manual/screenshot logging remains available. Public endpoint contract is
 unofficial; source: https://github.com/GS-Rionnag/rivals-api/blob/main/docs/RIVALSTRACKER_API.md
 Live responses could not be obtained from the development environment;
 this adapter is experimental and uses mocked tests. Windows UI untested.
+
+2.6.2: Free match detail decoding isolates the requested player, accepts explicit numeric-string and binary outcome encodings, and reports bounded field diagnostics. Live provider compatibility is unverified. Review remains mandatory.

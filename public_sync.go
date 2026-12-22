@@ -79,11 +79,116 @@ func publicJSON(ctx context.Context, c *http.Client, endpoint string, dest any) 
 	if e != nil {
 		return errors.New("Public response too large or unreadable.")
 	}
-	if json.Unmarshal(b, dest) != nil {
-		return errors.New("Unexpected RivalsTracker response; no import.")
+	if e := json.Unmarshal(b, dest); e != nil {
+		var typ *json.UnmarshalTypeError
+		var syntax *json.SyntaxError
+		switch {
+		case errors.As(e, &typ):
+			if typ.Field != "" {
+				return fmt.Errorf("RivalsTracker invalid field %s; no import.", typ.Field)
+			}
+			return errors.New("RivalsTracker unexpected JSON type; no import.")
+		case errors.As(e, &syntax):
+			return errors.New("RivalsTracker returned invalid JSON; no import.")
+		default:
+			// Do not show raw response data or arbitrary error strings.
+			return errors.New("RivalsTracker response could not be decoded; no import.")
+		}
 	}
 	return nil
 }
+
+// Decode only the requested player's statistics. A malformed unrelated player
+// (for example an absent/bot UID) must not prevent review of a valid player.
+// Accept explicit numeric strings and binary win encodings, never invent values.
+type publicDetailEnvelope struct {
+	ID string `json:"match_uid"`
+	Players []json.RawMessage `json:"match_players"`
+	Data *publicDetailEnvelope `json:"data"`
+}
+
+func publicScalar(row map[string]json.RawMessage, field string, dest any) error {
+	raw, ok := row[field]
+	if !ok || string(raw) == "null" {
+		return nil
+	}
+	// JSON strings are accepted only if their contents decode as the requested
+	// scalar type; objects, arrays and non-numeric text are not accepted.
+	if len(raw) > 0 && raw[0] == '"' {
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			return fmt.Errorf("RivalsTracker invalid %s; no import.", field)
+		}
+		raw = []byte(s)
+		// A quoted null is not a known missing-value encoding.
+		if len(raw) == 0 || strings.TrimSpace(s) != s || s == "null" {
+			return fmt.Errorf("RivalsTracker invalid %s; no import.", field)
+		}
+	}
+	if _, ok := dest.(**bool); ok {
+		switch string(raw) {
+		case "0":
+			raw = []byte("false")
+		case "1":
+			raw = []byte("true")
+		}
+	}
+	if json.Unmarshal(raw, dest) != nil {
+		return fmt.Errorf("RivalsTracker invalid %s; no import.", field)
+	}
+	return nil
+}
+
+func publicTargetDetail(env publicDetailEnvelope, uid string) (publicDetails, error) {
+	var d publicDetails
+	// Some JSON APIs wrap their payload in data; only unwrap if the outer
+	// object has neither of the expected fields.
+	if env.ID == "" && env.Players == nil && env.Data != nil {
+		env = *env.Data
+	}
+	if env.ID == "" || env.Players == nil || len(env.Players) > 64 {
+		return d, errors.New("RivalsTracker detail missing match_uid or match_players.")
+	}
+	d.ID = env.ID
+	for _, raw := range env.Players {
+		var row map[string]json.RawMessage
+		if json.Unmarshal(raw, &row) != nil {
+			continue
+		}
+		var id publicID
+		if json.Unmarshal(row["player_uid"], &id) != nil || string(id) != uid {
+			continue
+		}
+		if len(d.Players) != 0 {
+			return publicDetails{}, errors.New("RivalsTracker duplicate player UID; no import.")
+		}
+		p := publicPlayer{UID:id}
+		for _, f := range []struct{key string; dest any}{
+			{"is_win",&p.Win},{"k",&p.K},{"d",&p.D},{"a",&p.A},
+			{"total_hero_damage",&p.Damage},{"total_hero_heal",&p.Healing},
+		} {
+			if err := publicScalar(row,f.key,f.dest); err != nil { return d,err }
+		}
+		var heroes []map[string]json.RawMessage
+		if err := json.Unmarshal(row["player_heroes"], &heroes); err != nil {
+			return d,errors.New("RivalsTracker invalid player_heroes; no import.")
+		}
+		for _, h := range heroes {
+			var hero publicHero
+			if json.Unmarshal(h["hero_id"], &hero.ID) != nil {
+				return d,errors.New("RivalsTracker invalid hero_id; no import.")
+			}
+			if err := publicScalar(h,"play_time",&hero.Time); err != nil { return d,err }
+			p.Heroes = append(p.Heroes,hero)
+		}
+		d.Players = append(d.Players,p)
+	}
+	if len(d.Players) != 1 {
+		return d,errors.New("RivalsTracker match does not contain your player UID.")
+	}
+	return d,nil
+}
+
 func publicMatch(h publicHistory, d publicDetails, uid, rank string) (Match, bool) {
 	var g Match
 	t := time.Unix(h.Timestamp, 0)
@@ -182,15 +287,23 @@ func fetchPublic(ctx context.Context, c *http.Client, base, uid string, s State)
 			continue
 		}
 		visited[h.ID] = true
-		var d publicDetails
-		if e := publicJSON(ctx, c, base+"/matches/"+url.PathEscape(h.ID), &d); e != nil {
+		var envelope publicDetailEnvelope
+		if e := publicJSON(ctx, c, base+"/matches/"+url.PathEscape(h.ID), &envelope); e != nil {
+			out.DetailError = "Match detail: " + e.Error()
+			out.Skipped++
+			continue
+		}
+		d, e := publicTargetDetail(envelope,uid)
+		if e != nil {
 			out.DetailError = e.Error()
-			break
+			out.Skipped++
+			continue
 		}
 		if g, ok := publicMatch(h, d, uid, s.Rank); ok {
 			out.Candidates = append(out.Candidates, g)
 		} else {
 			out.Skipped++
+			out.DetailError = "Match detail incomplete or not a single-hero Ultron game."
 		}
 	}
 	return out, nil

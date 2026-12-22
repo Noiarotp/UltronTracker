@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const appVersion = "2.6.1"
+const appVersion = "2.6.2"
 const defaultFeed = "https://github.com/Noiarotp/UltronTracker/releases/latest/download/update.json"
 const maxPackage = 40 << 20
 
