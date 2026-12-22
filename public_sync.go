@@ -231,6 +231,7 @@ type publicReport struct {
 	Candidates       []Match
 	History, Skipped int
 	DetailError      string
+	Limited, Duplicate, Older, OtherMode, InvalidID int
 }
 
 func publicSeen(s State, uid, id string) bool {
@@ -277,15 +278,27 @@ func fetchPublic(ctx context.Context, c *http.Client, base, uid string, s State)
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Timestamp < rows[j].Timestamp })
 	// Prioritise newest matches, then review them oldest-first to preserve chronology.
 	if len(rows) > publicDetailLimit {
-		out.Skipped += len(rows) - publicDetailLimit
+		out.Limited = len(rows) - publicDetailLimit
+		out.Skipped += out.Limited
 		rows = rows[len(rows)-publicDetailLimit:]
 	}
 	visited := map[string]bool{}
 	for _, h := range rows {
-		if !safePublicID(h.ID) || visited[h.ID] || h.Mode != 2 || publicSeen(s, uid, h.ID) || publicOlder(s, h) {
-			out.Skipped++
-			continue
+		switch {
+		case !safePublicID(h.ID):
+			out.InvalidID++
+		case visited[h.ID] || publicSeen(s,uid,h.ID):
+			out.Duplicate++
+		case h.Mode != 2:
+			out.OtherMode++
+		case publicOlder(s,h):
+			out.Older++
+		default:
+			goto eligible
 		}
+		out.Skipped++
+		continue
+	eligible:
 		visited[h.ID] = true
 		var envelope publicDetailEnvelope
 		if e := publicJSON(ctx, c, base+"/matches/"+url.PathEscape(h.ID), &envelope); e != nil {
@@ -309,5 +322,19 @@ func fetchPublic(ctx context.Context, c *http.Client, base, uid string, s State)
 	return out, nil
 }
 func publicSummary(r publicReport) string {
-	return fmt.Sprintf("Free history: %d rows, %d ready for review, %d skipped. %s", r.History, len(r.Candidates), r.Skipped, strings.TrimSpace(r.DetailError))
+	var reasons []string
+	for _, item := range []struct{ n int; label string }{
+		{r.Duplicate,"already recorded or duplicate"},
+		{r.Older,"older than saved history (backfill not supported)"},
+		{r.OtherMode,"not competitive"},
+		{r.InvalidID,"unsupported match ID"},
+		{r.Limited,"outside five-match check"},
+	} {
+		if item.n>0 { reasons=append(reasons,fmt.Sprintf("%d %s",item.n,item.label)) }
+	}
+	if r.DetailError!="" { reasons=append(reasons,strings.TrimSpace(r.DetailError)) }
+	if r.History==0 { reasons=append(reasons,"Provider returned no history; check profile visibility and freshness.") }
+	summary:=fmt.Sprintf("Free history: %d rows, %d ready for review, %d skipped.",r.History,len(r.Candidates),r.Skipped)
+	if len(reasons)>0 { summary+=" "+strings.Join(reasons,"; ") }
+	return summary
 }

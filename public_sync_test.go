@@ -86,3 +86,22 @@ func TestPublicDetailRejectsMalformedTarget(t *testing.T) {
 		if err==nil || !strings.Contains(err.Error(),tc.want) || strings.Contains(err.Error(),"SECRET_VALUE"){t.Fatalf("unexpected diagnostic: %v",err)}
 	}
 }
+
+func TestPublicSkipReasons(t *testing.T) {
+	ts:=time.Now().Add(-48*time.Hour).Unix()
+	for _,tc:=range []struct{ id string; mode int; setup func(*State); want string }{
+		{"test_1",2,func(s *State){s.SyncSeen=[]string{"123:test_1"}},"already recorded"},
+		{"test_1",2,func(s *State){s.Games=[]Match{{Date:time.Now().Format("2006-01-02")}}},"older than saved history"},
+		{"test_1",1,func(s *State){},"not competitive"},
+		{"bad/id",2,func(s *State){},"unsupported match ID"},
+	}{
+		srv:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+			if r.URL.Path!="/player-match-history/123"{t.Error("unexpected detail request");w.WriteHeader(500);return}
+			fmt.Fprintf(w,`[{"match_uid":%q,"game_mode_id":%d,"match_play_duration":600,"match_time_stamp":%d}]`,tc.id,tc.mode,ts)
+		}))
+		s:=initial();tc.setup(&s)
+		r,e:=fetchPublic(context.Background(),syncClient(),srv.URL,"123",s)
+		srv.Close()
+		if e!=nil || r.History!=1 || r.Skipped!=1 || len(r.Candidates)!=0 || !strings.Contains(publicSummary(r),tc.want){t.Fatalf("%+v %v",r,e)}
+	}
+}
