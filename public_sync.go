@@ -232,9 +232,26 @@ type publicReport struct {
 	Candidates       []Match
 	History, Skipped int
 	DetailError      string
-	Limited, Duplicate, Older, OtherMode, InvalidID int
+	Limited, Duplicate, Older, OtherMode, InvalidID, UserSkipped int
 }
 
+func publicSkipped(s State,uid,id string) bool {
+	return contains(s.SyncSkipped,uid+":"+id)
+}
+func skipPublic(s State,uid,id string) State {
+	if validUID(uid) && safePublicID(id) && !publicSkipped(s,uid,id) && !publicSeen(s,uid,id) {
+		s.SyncSkipped=append(append([]string(nil),s.SyncSkipped...),uid+":"+id)
+	}
+	return s
+}
+func restorePublicSkipped(s State,uid string) State {
+	var keep []string
+	for _,v:=range s.SyncSkipped {
+		if !strings.HasPrefix(v,uid+":"){keep=append(keep,v)}
+	}
+	s.SyncSkipped=keep
+	return s
+}
 func publicSeen(s State, uid, id string) bool {
 	for _, x := range s.SyncSeen {
 		if x == uid+":"+id {
@@ -295,6 +312,8 @@ func fetchPublic(ctx context.Context, c *http.Client, base, uid string, s State)
 			out.InvalidID++
 		case visited[h.ID] || publicSeen(s,uid,h.ID):
 			out.Duplicate++
+		case publicSkipped(s,uid,h.ID):
+			out.UserSkipped++
 		case h.Mode != 2:
 			out.OtherMode++
 		case publicOlder(s,h):
@@ -336,6 +355,7 @@ func publicSummary(r publicReport) string {
 	var reasons []string
 	for _, item := range []struct{ n int; label string }{
 		{r.Duplicate,"already recorded or duplicate"},
+		{r.UserSkipped,"previously skipped by you"},
 		{r.Older,"older than saved history (backfill not supported)"},
 		{r.OtherMode,"not competitive"},
 		{r.InvalidID,"unsupported match ID"},

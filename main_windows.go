@@ -332,7 +332,12 @@ func rebuild() {
 		edit(219, g.Points, false)
 		edit(225, g.Allies, false)
 		edit(226, g.Enemies, false)
-		button(idSave, "Save match")
+		if isPublicReview(){
+			button(idSave,"Save & next")
+			button(idSyncSkip,"Skip match")
+		}else{
+			button(idSave,"Save match")
+		}
 		button(idCancel, "Cancel")
 	case 2:
 		control(idList, "LISTBOX", "", wsBorder|wsVScroll|1|0x100|0x10|0x40)
@@ -419,6 +424,7 @@ func layout() {
 		place(214, 24, 483, width-48, 80)
 		place(idSave, width-164, 580, 140, 35)
 		place(idCancel, width-275, 580, 103, 35)
+		if isPublicReview(){place(idSyncSkip,width-403,580,120,35)}
 	case 2:
 		place(idList, 24, 179, width-48, height-405)
 		y := height - 214
@@ -568,6 +574,7 @@ func formPaint(dc uintptr) {
 	if editing >= 0 {
 		title = fmt.Sprintf("Edit match %d", editing+1)
 	}
+	if isPublicReview(){title=fmt.Sprintf("Sync review — %d remaining | %s",len(publicQueue),draft.Date)}
 	label(dc, title, 24, 132, width-48, 30, "section", white)
 	gap := 18
 	cw := (width - 48 - 3*gap) / 4
@@ -690,8 +697,9 @@ func saveMatch() {
 		s.RankProgress = advanceProgress(state, g)
 	}
 	if change(s) {
-		if g.ImportSource == "RivalsTracker review" && len(publicQueue) > 0 && publicQueue[0].RemoteID == g.RemoteID {
-			publicQueue = publicQueue[1:]
+		if g.ImportSource=="RivalsTracker review" && editing<0 {
+			nextPublicReview()
+			return
 		}
 		openTab(0)
 	}
@@ -708,7 +716,7 @@ func onCommand(id, notification int) {
 			return
 		}
 		openTab(8)
-	case idSyncSave, idSyncNow, idSyncToggle, idSyncReview:
+	case idSyncSave, idSyncNow, idSyncToggle, idSyncReview, idSyncSkip, idSyncRestoreSkipped:
 		syncCommand(id)
 	case idBenchmark:
 		if tab == 1 && !ask("Discard unsaved match?") {
@@ -823,7 +831,7 @@ func onCommand(id, notification int) {
 	case idSave:
 		saveMatch()
 	case idCancel:
-		openTab(0)
+		if isPublicReview(){openTab(8)}else{openTab(0)}
 	case idList:
 		if notification == 1 || notification == 2 {
 			v, _, _ := send.Call(controls[idList], lbGet, 0, 0)

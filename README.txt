@@ -1,3 +1,5 @@
+3.1.2 — Sync review: Skip match stores a separate account-scoped skipped ID (not a fake saved match); Save & next and Skip advance through remaining free review candidates. Cancel returns to sync without marking the match skipped. Reset skipped in Account sync permits eligible skipped matches to appear on a later sync; existing chronological limits remain. Saved match history is unchanged.
+
 3.1.1: Reserve space for the radar legend and lower axis label at the minimum window size.
 
 3.1.0 — TOP 10 ULTRONS / PERFORMANCE HEXAGON

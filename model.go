@@ -43,6 +43,7 @@ type Match struct {
 	ReviewAction   string  `json:"review_action,omitempty"`
 }
 type State struct {
+	SyncSkipped []string `json:"sync_skipped,omitempty"`
 	SyncRefresh bool `json:"sync_refresh,omitempty"`
 	SyncLastRefresh string `json:"sync_last_refresh,omitempty"`
 	SyncLastAttempt string        `json:"sync_last_attempt,omitempty"`

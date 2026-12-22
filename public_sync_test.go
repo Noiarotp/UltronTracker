@@ -137,3 +137,30 @@ func TestPublicChecksWholePage(t *testing.T) {
 	r,e:=fetchPublic(context.Background(),syncClient(),srv.URL,"123",initial())
 	if e!=nil || len(r.Candidates)!=14 || r.Skipped!=0 {t.Fatal(r,e)}
 }
+
+func TestPublicSkipPersistence(t *testing.T) {
+	s:=initial()
+	s=skipPublic(s,"123","m1")
+	s=skipPublic(s,"123","m1")
+	s=skipPublic(s,"456","m1")
+	if len(s.SyncSkipped)!=2||publicSeen(s,"123","m1")||publicSkipped(s,"123","m2"){t.Fatal(s)}
+	raw,e:=json.Marshal(s)
+	if e!=nil{t.Fatal(e)}
+	var loaded State
+	if e=json.Unmarshal(raw,&loaded);e!=nil||!publicSkipped(loaded,"123","m1"){t.Fatal(e)}
+	ts:=time.Now().Add(-time.Hour).Unix()
+	srv:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		switch r.URL.Path {
+		case "/player-match-history/123":
+			fmt.Fprintf(w,`[{"match_uid":"m1","game_mode_id":2,"match_play_duration":600,"match_time_stamp":%d},{"match_uid":"m2","game_mode_id":2,"match_play_duration":600,"match_time_stamp":%d}]`,ts,ts+1)
+		case "/matches/m2":
+			fmt.Fprint(w,`{"match_uid":"m2","match_players":[{"player_uid":123,"is_win":true,"k":20,"d":3,"a":10,"total_hero_damage":12000,"total_hero_heal":14000,"player_heroes":[{"hero_id":1028,"play_time":600}]}]}`)
+		default:t.Error("skipped match requested");w.WriteHeader(500)
+		}
+	}))
+	defer srv.Close()
+	r,e:=fetchPublic(context.Background(),syncClient(),srv.URL,"123",loaded)
+	if e!=nil||r.UserSkipped!=1||len(r.Candidates)!=1||r.Candidates[0].RemoteID!="m2"||!strings.Contains(publicSummary(r),"previously skipped by you"){t.Fatal(r,e)}
+	loaded=restorePublicSkipped(loaded,"123")
+	if publicSkipped(loaded,"123","m1")||!publicSkipped(loaded,"456","m1"){t.Fatal(loaded)}
+}

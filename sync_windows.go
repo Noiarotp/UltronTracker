@@ -17,6 +17,8 @@ const (
 	idSyncUID    = 235
 	idSyncKey    = 236
 	idSyncReview = 138
+	idSyncSkip = 139
+	idSyncRestoreSkipped = 140
 	wmSyncResult = 0x8003
 )
 
@@ -61,6 +63,9 @@ func syncControls() {
 	}
 	button(idSyncToggle, text)
 	button(idSyncReview, fmt.Sprintf("Review free matches (%d)", len(publicQueue)))
+	n:=0
+	for _,key:=range state.SyncSkipped {if strings.HasPrefix(key,state.SyncUID+":"){n++}}
+	button(idSyncRestoreSkipped,fmt.Sprintf("Reset skipped (%d)",n))
 }
 func syncLayout() {
 	place(idSyncUID, 24, 192, 270, 29)
@@ -69,6 +74,7 @@ func syncLayout() {
 	place(idSyncNow, 184, 310, 130, 32)
 	place(idSyncToggle, 324, 310, 200, 32)
 	place(idSyncReview, 534, 310, 240, 32)
+	place(idSyncRestoreSkipped, 784, 310, width-808, 32)
 }
 func syncPaint(dc uintptr) {
 	label(dc, "Account match sync / free review or optional paid API", 24, 132, width-48, 28, "section", white)
@@ -134,27 +140,45 @@ func saveSyncSettings() bool {
 	syncStatus = "Settings saved. Use Sync now or enable hourly sync."
 	return true
 }
+func isPublicReview() bool {
+	return tab==1 && editing<0 && imported && draft.ImportSource=="RivalsTracker review" && draft.RemoteUID==state.SyncUID && draft.RemoteID!=""
+}
+func nextPublicReview() {
+	for len(publicQueue)>0 {
+		g:=publicQueue[0]
+		if g.RemoteUID!=state.SyncUID || publicSeen(state,g.RemoteUID,g.RemoteID) || publicSkipped(state,g.RemoteUID,g.RemoteID){
+			publicQueue=publicQueue[1:]
+			continue
+		}
+		editing=-1
+		imported=true
+		draft=g
+		tab=1
+		rebuild()
+		return
+	}
+	syncStatus="Review queue finished. Sync again to check for new matches."
+	openTab(8)
+}
 func syncCommand(id int) {
 	switch id {
-	case idSyncReview:
-		if len(publicQueue) == 0 {
-			msg("No free matches are ready to review.")
-			return
-		}
-		g := publicQueue[0]
-		if publicSeen(state, g.RemoteUID, g.RemoteID) {
-			publicQueue = publicQueue[1:]
+	case idSyncSkip:
+		if !isPublicReview(){return}
+		if !ask("Skip this match? It will not be saved or offered again unless you reset skipped matches. Continue?"){return}
+		s:=skipPublic(state,draft.RemoteUID,draft.RemoteID)
+		if !publicSkipped(s,draft.RemoteUID,draft.RemoteID) && !publicSeen(s,draft.RemoteUID,draft.RemoteID){msg("Could not identify this match.");return}
+		if !change(s){return}
+		nextPublicReview()
+	case idSyncRestoreSkipped:
+		if syncBusy {msg("Finish the current sync first.");return}
+		if !ask("Reset skipped matches for this account? Eligible matches may reappear on your next sync. Existing match history will not change. Older matches may still be excluded."){return}
+		if change(restorePublicSkipped(state,state.SyncUID)){
+			syncStatus="Skipped matches reset. Click Sync now to retrieve eligible matches."
 			rebuild()
-			return
 		}
-		if !ask("Review this free-provider match? Confirm the rank, result, award and all fields. Fill in missing final hits and accuracy from the scoreboard.") {
-			return
-		}
-		editing = -1
-		imported = true
-		draft = g
-		tab = 1
-		rebuild()
+	case idSyncReview:
+		if len(publicQueue)==0 {msg("No free matches are ready to review.");return}
+		nextPublicReview()
 	case idSyncSave:
 		if saveSyncSettings() {
 			rebuild()
@@ -290,7 +314,12 @@ func finishSync() {
 			if r.Err != nil {
 				syncStatus = r.Err.Error() + " Free mode will retry at the next hourly check if enabled."
 			} else {
-				publicQueue = r.Public.Candidates
+				publicQueue = nil
+				for _,g:=range r.Public.Candidates {
+					if !publicSeen(state,g.RemoteUID,g.RemoteID) && !publicSkipped(state,g.RemoteUID,g.RemoteID) {
+						publicQueue=append(publicQueue,g)
+					}
+				}
 				syncStatus = publicSummary(*r.Public)
 			}
 			if r.Refresh!="" {syncStatus += " "+r.Refresh}
